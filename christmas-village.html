@@ -155,6 +155,27 @@
     #verify-panel button:hover {
       background: rgba(255, 217, 128, 0.25);
     }
+
+    /* Optional compact FPS badge (only shown when ?stats=1 is passed) */
+    #fps-pill {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      z-index: 25;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(6, 13, 30, 0.72);
+      border: 1px solid rgba(173, 206, 255, 0.24);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: #dce9ff;
+      display: none;
+      pointer-events: none;
+    }
+
+    #fps-pill.visible {
+      display: block;
+    }
   </style>
 
   <script type="importmap">
@@ -174,6 +195,7 @@
       <div class="loader-sub">Preparing 1920×1080 Chromecast Vista…</div>
     </div>
 
+    <div id="fps-pill" aria-hidden="true"></div>
     <div id="verify-panel" aria-live="polite">
       <h3>
         <span>Wonderland Verification</span>
@@ -195,7 +217,7 @@
     import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
     /* =========================================================================
-       1. CONFIGURATION & CONSTANTS
+       1. CONFIGURATION, HARDWARE DETECTION & QUALITY PROFILE
        ========================================================================= */
     const CONFIG = {
       targetWidth: 1920,
@@ -208,9 +230,9 @@
       santaIntervalSec: 45.0,
       santaFlightDurationSec: 11.5,
       elfPoolSize: 8,
-      snowParticleCount: 1150,
-      smokeParticleCount: 160,
-      snowPuffCount: 48,
+      snowParticleCount: 950,
+      smokeParticleCount: 140,
+      snowPuffCount: 36,
       santaTrailCount: 96,
       plazaCenter: new THREE.Vector3(0, 0, 1.5),
       plazaRadius: 9.4,
@@ -223,6 +245,99 @@
       cameraHomeTarget: new THREE.Vector3(0, 6.8, -8.5),
       cameraFov: 42
     };
+
+    function detectQualityProfile() {
+      const params = new URLSearchParams(window.location.search);
+      const forced = (params.get('quality') || '').toLowerCase();
+      const forcedRes = parseInt(params.get('res') || '0', 10);
+      const forcedAA = params.get('aa');
+      const showStats = params.get('stats') === '1';
+
+      const ua = navigator.userAgent || '';
+      const isCastUA = /CrKey|Chromecast|GoogleTV|Android TV|AFT[A-Z0-9]|BRAVIA|SmartTV|Tizen|Web0S|MiBOX|SHIELD/i.test(ua);
+      const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+      const lowMem = Boolean(navigator.deviceMemory && navigator.deviceMemory <= 2);
+
+      let gpuRenderer = '';
+      let maxTexSize = 4096;
+      try {
+        const probe = document.createElement('canvas');
+        const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+        if (gl) {
+          maxTexSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          gpuRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+        }
+      } catch (_) {}
+
+      const isWeakGPU = /Mali-G3|Mali-G5|Mali-T|Mali-4|PowerVR|VideoCore|Adreno\s*\(TM\)\s*[2345]|SwiftShader|llvmpipe|Softpipe|Basic Render|Apple A[789]\b/i.test(gpuRenderer);
+
+      let tier = 'high';
+      if (forced === 'cast' || forced === 'low') tier = 'cast';
+      else if (forced === 'high') tier = 'high';
+      else if (isCastUA || isWeakGPU || lowMem || isMobileUA || maxTexSize < 4096) tier = 'cast';
+
+      if (tier === 'cast') {
+        // Chromecast / Mali-G31 ultra-fast profile:
+        // Lambert lighting + baked blob shadows + 3 consolidated lights + ~60 draw calls + 720p MSAA (or ?res=900|1080)
+        const resH = (forcedRes === 720 || forcedRes === 810 || forcedRes === 900 || forcedRes === 1080) ? forcedRes : 720;
+        const resW = Math.round(resH * 16 / 9);
+        const useAA = forcedAA === '0' ? false : true;
+        return {
+          tier: 'cast',
+          gpuRenderer,
+          showStats,
+          maxWidth: resW,
+          maxHeight: resH,
+          antialias: useAA,
+          useLambert: true,
+          shadows: false,
+          toneMapping: THREE.NoToneMapping,
+          maxAnisotropy: 2,
+          terrainSegs: 44,
+          pineCount: 210,
+          driftCount: 24,
+          starCount: 180,
+          snowCount: 480,
+          smokeCount: 72,
+          santaTrailCount: 60,
+          treeLightCount: 96,
+          ornamentCount: 48,
+          simpleElves: true,
+          staticTrainWheels: true,
+          exposure: 1.05
+        };
+      }
+
+      const resH = (forcedRes === 720 || forcedRes === 900 || forcedRes === 1080) ? forcedRes : 1080;
+      const resW = Math.round(resH * 16 / 9);
+      return {
+        tier: 'high',
+        gpuRenderer,
+        showStats,
+        maxWidth: resW,
+        maxHeight: resH,
+        antialias: forcedAA === '0' ? false : true,
+        useLambert: false,
+        shadows: true,
+        toneMapping: THREE.ACESFilmicToneMapping,
+        maxAnisotropy: 4,
+        terrainSegs: 56,
+        pineCount: 280,
+        driftCount: 36,
+        starCount: 300,
+        snowCount: 900,
+        smokeCount: 130,
+        santaTrailCount: 96,
+        treeLightCount: 140,
+        ornamentCount: 68,
+        simpleElves: false,
+        staticTrainWheels: false,
+        exposure: 1.12
+      };
+    }
+
+    const QUALITY = detectQualityProfile();
 
     /* =========================================================================
        2. DETERMINISTIC PRNG & MATH HELPERS
@@ -342,6 +457,7 @@
         this.textures.moonDisc = this._createMoonTexture();
         this.textures.softCircle = this._createSoftCircleTexture();
         this.textures.lightPool = this._createLightPoolTexture();
+        this.textures.blobShadow = this._createBlobShadowTexture();
       }
 
       _createCobblePlazaTexture() {
@@ -667,27 +783,37 @@
       }
 
       _createMoonTexture() {
+        // Bake soft atmospheric moon glow directly into the 256px sprite to eliminate a huge second overdraw halo!
         const c = this._makeCanvas(256, 256);
         const ctx = c.getContext('2d');
         const rng = createRng(707);
-        const g = ctx.createRadialGradient(118, 114, 16, 128, 128, 124);
+
+        const halo = ctx.createRadialGradient(128, 128, 36, 128, 128, 126);
+        halo.addColorStop(0, 'rgba(190, 220, 255, 0.72)');
+        halo.addColorStop(0.42, 'rgba(135, 180, 255, 0.28)');
+        halo.addColorStop(0.76, 'rgba(95, 145, 235, 0.08)');
+        halo.addColorStop(1, 'rgba(95, 145, 235, 0.0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, 256, 256);
+
+        const rDisc = 58;
+        const g = ctx.createRadialGradient(122, 120, 8, 128, 128, rDisc);
         g.addColorStop(0, '#fffef4');
-        g.addColorStop(0.76, '#eef4ff');
-        g.addColorStop(0.95, '#c4daf8');
-        g.addColorStop(1, 'rgba(196, 218, 248, 0)');
+        g.addColorStop(0.78, '#eef4ff');
+        g.addColorStop(0.96, '#cfe0fa');
+        g.addColorStop(1, 'rgba(207, 224, 250, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(128, 128, 124, 0, Math.PI * 2);
+        ctx.arc(128, 128, rDisc, 0, Math.PI * 2);
         ctx.fill();
 
-        // Soft lunar maria shading
         ctx.save();
         ctx.beginPath();
-        ctx.arc(128, 128, 114, 0, Math.PI * 2);
+        ctx.arc(128, 128, rDisc - 4, 0, Math.PI * 2);
         ctx.clip();
-        for (let i = 0; i < 16; i++) {
-          const x = 44 + rng() * 168, y = 44 + rng() * 168, r = 14 + rng() * 34;
-          const cg = ctx.createRadialGradient(x, y, 2, x, y, r);
+        for (let i = 0; i < 14; i++) {
+          const x = 84 + rng() * 88, y = 84 + rng() * 88, r = 8 + rng() * 18;
+          const cg = ctx.createRadialGradient(x, y, 1, x, y, r);
           cg.addColorStop(0, 'rgba(130, 158, 198, 0.22)');
           cg.addColorStop(1, 'rgba(130, 158, 198, 0)');
           ctx.fillStyle = cg;
@@ -696,6 +822,18 @@
           ctx.fill();
         }
         ctx.restore();
+        return this._finalize(c, { clampEdge: true });
+      }
+
+      _createBlobShadowTexture() {
+        const c = this._makeCanvas(128, 128);
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+        g.addColorStop(0, 'rgba(10, 20, 44, 0.62)');
+        g.addColorStop(0.55, 'rgba(12, 24, 52, 0.32)');
+        g.addColorStop(1, 'rgba(12, 24, 52, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
         return this._finalize(c, { clampEdge: true });
       }
 
@@ -727,149 +865,158 @@
     }
 
     /* =========================================================================
-       5. SHARED MATERIAL LIBRARY (UNIFIED ART DIRECTION & LOW STATE CHANGES)
+       5. SHARED MATERIAL LIBRARY (LAMBERT ON CHROMECAST, PBR ON DESKTOP)
        ========================================================================= */
+    function makeLitMaterial(params) {
+      if (QUALITY.useLambert) {
+        const lam = {};
+        if (params.color !== undefined) lam.color = params.color;
+        if (params.map !== undefined) lam.map = params.map;
+        if (params.emissive !== undefined) lam.emissive = params.emissive;
+        if (params.emissiveMap !== undefined) lam.emissiveMap = params.emissiveMap;
+        if (params.emissiveIntensity !== undefined) lam.emissiveIntensity = params.emissiveIntensity;
+        if (params.vertexColors !== undefined) lam.vertexColors = params.vertexColors;
+        if (params.flatShading !== undefined) lam.flatShading = params.flatShading;
+        if (params.metalness && params.metalness > 0.55 && params.color !== undefined && !params.emissive) {
+          lam.emissive = new THREE.Color(params.color).multiplyScalar(0.16);
+        }
+        return new THREE.MeshLambertMaterial(lam);
+      }
+      return new THREE.MeshStandardMaterial(params);
+    }
+
     class MaterialLibrary {
       constructor(tex) {
         this.tex = tex;
         this.m = {
-          snow: new THREE.MeshStandardMaterial({
+          snow: makeLitMaterial({
             color: 0xe6f1ff,
             map: tex.snowGround,
             roughness: 0.86,
             metalness: 0.02
           }),
-          snowCap: new THREE.MeshStandardMaterial({
+          snowCap: makeLitMaterial({
             color: 0xeff6ff,
             roughness: 0.82,
             metalness: 0.02
           }),
-          cobblePlaza: new THREE.MeshStandardMaterial({
+          cobblePlaza: makeLitMaterial({
             map: tex.cobblePlaza,
             roughness: 0.84,
             metalness: 0.04
           }),
-          tudorWall: new THREE.MeshStandardMaterial({
+          tudorWall: makeLitMaterial({
             map: tex.tudorWall,
             roughness: 0.85,
             metalness: 0.02
           }),
-          tudorWallWarm: new THREE.MeshStandardMaterial({
+          tudorWallWarm: makeLitMaterial({
             map: tex.tudorWall,
             color: 0xffecd6,
             roughness: 0.85,
             metalness: 0.02
           }),
-          timberDark: new THREE.MeshStandardMaterial({
+          timberDark: makeLitMaterial({
             map: tex.timberPlanks,
             color: 0x6f4b32,
             roughness: 0.82,
             metalness: 0.04
           }),
-          timberWarm: new THREE.MeshStandardMaterial({
+          timberWarm: makeLitMaterial({
             map: tex.timberPlanks,
             color: 0xb68152,
             roughness: 0.8,
             metalness: 0.04
           }),
-          stone: new THREE.MeshStandardMaterial({
+          stone: makeLitMaterial({
             map: tex.stoneMasonry,
             roughness: 0.9,
             metalness: 0.03
           }),
-          brick: new THREE.MeshStandardMaterial({
+          brick: makeLitMaterial({
             color: 0x8e4234,
             roughness: 0.88,
             metalness: 0.02
           }),
-          snowRoof: new THREE.MeshStandardMaterial({
+          snowRoof: makeLitMaterial({
             map: tex.snowRoof,
             roughness: 0.8,
             metalness: 0.03
           }),
-          roofSlate: new THREE.MeshStandardMaterial({
+          roofSlate: makeLitMaterial({
             color: 0x35496b,
             roughness: 0.78,
             metalness: 0.08
           }),
-          windowGlow: new THREE.MeshStandardMaterial({
+          // Self-lit glowing windows, clock dial, lanterns & star skip dynamic lighting math completely!
+          windowGlow: new THREE.MeshBasicMaterial({
             map: tex.windowGlow,
-            emissive: new THREE.Color(0xffb44c),
-            emissiveMap: tex.windowGlow,
-            emissiveIntensity: 1.45,
-            roughness: 0.25,
-            metalness: 0.05
+            color: 0xffdf9e
           }),
-          bakeryAwning: new THREE.MeshStandardMaterial({
+          bakeryAwning: makeLitMaterial({
             map: tex.bakeryAwning,
             roughness: 0.78,
             metalness: 0.02
           }),
-          clockFace: new THREE.MeshStandardMaterial({
+          clockFace: new THREE.MeshBasicMaterial({
             map: tex.clockFace,
-            emissive: new THREE.Color(0xffcf74),
-            emissiveMap: tex.clockFace,
-            emissiveIntensity: 0.95,
-            roughness: 0.35
+            color: 0xffe9b5
           }),
-          doorRed: new THREE.MeshStandardMaterial({
+          doorRed: makeLitMaterial({
             color: 0xa4242b,
             roughness: 0.65,
             metalness: 0.06
           }),
-          doorGreen: new THREE.MeshStandardMaterial({
+          doorGreen: makeLitMaterial({
             color: 0x225a3c,
             roughness: 0.65,
             metalness: 0.06
           }),
-          wroughtIron: new THREE.MeshStandardMaterial({
+          wroughtIron: makeLitMaterial({
             color: 0x1e2633,
             roughness: 0.45,
             metalness: 0.72
           }),
-          goldTrim: new THREE.MeshStandardMaterial({
+          goldTrim: makeLitMaterial({
             color: 0xf2c14e,
             emissive: new THREE.Color(0x523208),
-            emissiveIntensity: 0.35,
+            emissiveIntensity: 0.42,
             roughness: 0.32,
             metalness: 0.78
           }),
-          lanternGlass: new THREE.MeshStandardMaterial({
-            color: 0xfff0be,
-            emissive: new THREE.Color(0xffbe52),
-            emissiveIntensity: 2.0,
-            roughness: 0.15
+          lanternGlass: new THREE.MeshBasicMaterial({
+            color: 0xffe9a8
           }),
-          evergreen: new THREE.MeshStandardMaterial({
+          evergreen: makeLitMaterial({
             color: 0x1f5236,
             roughness: 0.84,
             metalness: 0.02
           }),
-          icicle: new THREE.MeshStandardMaterial({
+          icicle: makeLitMaterial({
             color: 0xcbe9ff,
             emissive: new THREE.Color(0x284d78),
-            emissiveIntensity: 0.25,
+            emissiveIntensity: 0.3,
             roughness: 0.18,
             metalness: 0.12
           }),
-          hay: new THREE.MeshStandardMaterial({
+          hay: makeLitMaterial({
             color: 0xd9ad53,
             roughness: 0.92,
             metalness: 0.0
           }),
-          redAccent: new THREE.MeshStandardMaterial({
+          redAccent: makeLitMaterial({
             color: 0xc92a32,
             roughness: 0.52,
             metalness: 0.08
           }),
-          pondIce: new THREE.MeshStandardMaterial({
+          pondIce: makeLitMaterial({
             color: 0x6ea6d6,
-            emissive: new THREE.Color(0x142a4a),
-            emissiveIntensity: 0.35,
+            emissive: new THREE.Color(0x163156),
+            emissiveIntensity: 0.4,
             roughness: 0.14,
             metalness: 0.22
           }),
-          steelRail: new THREE.MeshStandardMaterial({
+          steelRail: makeLitMaterial({
             color: 0x9aaec4,
             roughness: 0.35,
             metalness: 0.82
@@ -877,23 +1024,25 @@
           lightPool: new THREE.MeshBasicMaterial({
             map: tex.lightPool,
             transparent: true,
-            opacity: 0.85,
+            opacity: QUALITY.useLambert ? 0.92 : 0.85,
             blending: THREE.AdditiveBlending,
             depthWrite: false
           }),
-          starGlow: new THREE.MeshStandardMaterial({
-            color: 0xfff2b0,
-            emissive: new THREE.Color(0xffce54),
-            emissiveIntensity: 2.3,
-            roughness: 0.2,
-            metalness: 0.3
+          blobShadow: new THREE.MeshBasicMaterial({
+            map: tex.blobShadow,
+            transparent: true,
+            opacity: 0.88,
+            depthWrite: false
           }),
-          vertexColor: new THREE.MeshStandardMaterial({
+          starGlow: new THREE.MeshBasicMaterial({
+            color: 0xfff0a8
+          }),
+          vertexColor: makeLitMaterial({
             vertexColors: true,
             roughness: 0.74,
             metalness: 0.08
           }),
-          vertexColorGloss: new THREE.MeshStandardMaterial({
+          vertexColorGloss: makeLitMaterial({
             vertexColors: true,
             roughness: 0.42,
             metalness: 0.26
@@ -947,27 +1096,69 @@
     class StaticBatcher {
       constructor() {
         this.buckets = new Map();
+        this._sharedCastLambert = null;
       }
 
       add(geometry, material, matrix, castShadow = true, receiveShadow = true) {
-        const key = `${material.uuid}_${castShadow ? 1 : 0}_${receiveShadow ? 1 : 0}`;
+        const cSh = QUALITY.shadows && castShadow;
+        const rSh = QUALITY.shadows && receiveShadow;
+
+        // In Cast/Lambert mode, collapse ALL untextured opaque Lambert materials into ONE vertex-colored draw call!
+        const collapseUntextured =
+          QUALITY.useLambert &&
+          material.isMeshLambertMaterial &&
+          !material.map &&
+          !material.emissiveMap &&
+          !material.transparent &&
+          !material.vertexColors &&
+          !material.flatShading;
+
+        let targetMat = material;
+        let key;
+        if (collapseUntextured) {
+          if (!this._sharedCastLambert) {
+            this._sharedCastLambert = new THREE.MeshLambertMaterial({ vertexColors: true });
+          }
+          targetMat = this._sharedCastLambert;
+          key = `CAST_VC_${cSh ? 1 : 0}_${rSh ? 1 : 0}`;
+        } else {
+          key = `${material.uuid}_${cSh ? 1 : 0}_${rSh ? 1 : 0}`;
+        }
+
         let bucket = this.buckets.get(key);
         if (!bucket) {
-          bucket = { material, castShadow, receiveShadow, geos: [] };
+          bucket = { material: targetMat, castShadow: cSh, receiveShadow: rSh, wantColor: collapseUntextured, geos: [] };
           this.buckets.set(key, bucket);
         }
         const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
         if (matrix) g.applyMatrix4(matrix);
         if (!g.attributes.normal) g.computeVertexNormals();
         const posCount = g.attributes.position.count;
-        if (!g.attributes.uv) {
+        if (!collapseUntextured && !g.attributes.uv) {
           g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posCount * 2), 2));
         }
-        // Keep attribute set uniform across every geometry in a batch
         for (const attrName of Object.keys(g.attributes)) {
-          if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
-            g.deleteAttribute(attrName);
+          if (collapseUntextured) {
+            if (attrName !== 'position' && attrName !== 'normal') g.deleteAttribute(attrName);
+          } else {
+            if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') g.deleteAttribute(attrName);
           }
+        }
+        if (collapseUntextured) {
+          const cols = new Float32Array(posCount * 3);
+          const col = material.color ? material.color.clone() : new THREE.Color(0xffffff);
+          if (material.emissive && material.emissiveIntensity) {
+            const em = material.emissiveIntensity * 0.45;
+            col.r = Math.min(1, col.r + material.emissive.r * em);
+            col.g = Math.min(1, col.g + material.emissive.g * em);
+            col.b = Math.min(1, col.b + material.emissive.b * em);
+          }
+          for (let i = 0; i < posCount; i++) {
+            cols[i * 3] = col.r;
+            cols[i * 3 + 1] = col.g;
+            cols[i * 3 + 2] = col.b;
+          }
+          g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
         }
         bucket.geos.push(g);
       }
@@ -1032,7 +1223,8 @@
       }
 
       _buildSkyDomeAndStars() {
-        const skyGeo = new THREE.SphereGeometry(210, 32, 20);
+        // Vertex-shaded twilight sky gradient: eliminates per-pixel pow()/mix() across 60% of the screen on Mali-G31!
+        const skyGeo = new THREE.SphereGeometry(210, 18, 12);
         const skyMat = new THREE.ShaderMaterial({
           side: THREE.BackSide,
           depthWrite: false,
@@ -1044,35 +1236,35 @@
             uMoonDir: { value: CONFIG.moonPosition.clone().normalize() }
           },
           vertexShader: `
-            varying vec3 vWorldDir;
-            void main() {
-              vec4 wp = modelMatrix * vec4(position, 1.0);
-              vWorldDir = normalize(wp.xyz);
-              gl_Position = projectionMatrix * viewMatrix * wp;
-            }
-          `,
-          fragmentShader: `
             uniform vec3 uTopColor;
             uniform vec3 uMidColor;
             uniform vec3 uHorizonColor;
             uniform vec3 uMoonDir;
-            varying vec3 vWorldDir;
+            varying vec3 vColor;
             void main() {
-              float h = clamp(vWorldDir.y, 0.0, 1.0);
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vec3 dir = normalize(wp.xyz);
+              float h = clamp(dir.y, 0.0, 1.0);
               vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.24, h));
               col = mix(col, uTopColor, smoothstep(0.20, 0.72, h));
-              float moonDot = max(dot(normalize(vWorldDir), uMoonDir), 0.0);
-              col += vec3(0.24, 0.34, 0.56) * pow(moonDot, 10.0) * 0.65;
-              col += vec3(0.45, 0.55, 0.78) * pow(moonDot, 48.0) * 0.55;
-              gl_FragColor = vec4(col, 1.0);
+              float moonDot = max(dot(dir, uMoonDir), 0.0);
+              col += vec3(0.24, 0.34, 0.56) * pow(moonDot, 8.0) * 0.65;
+              vColor = col;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            varying vec3 vColor;
+            void main() {
+              gl_FragColor = vec4(vColor, 1.0);
             }
           `
         });
         this.group.add(new THREE.Mesh(skyGeo, skyMat));
 
-        // Twinkling Stars (1 draw call, GPU twinkle)
+        // Twinkling Stars (1 draw call, GPU analytic glow)
         const rng = createRng(808);
-        const count = 340;
+        const count = QUALITY.starCount;
         const pos = new Float32Array(count * 3);
         const size = new Float32Array(count);
         const phase = new Float32Array(count);
@@ -1128,6 +1320,7 @@
       }
 
       _buildMoon() {
+        // Single combined Moon + baked atmospheric aura sprite (eliminates massive second halo overdraw!)
         const moonMat = new THREE.SpriteMaterial({
           map: this.tex.moonDisc,
           fog: false,
@@ -1136,27 +1329,13 @@
         });
         const moon = new THREE.Sprite(moonMat);
         moon.position.copy(CONFIG.moonPosition);
-        moon.scale.set(14.5, 14.5, 1);
+        moon.scale.set(27.5, 27.5, 1);
         this.group.add(moon);
-
-        const haloMat = new THREE.SpriteMaterial({
-          map: this.tex.softCircle,
-          color: 0x8fb8ff,
-          transparent: true,
-          opacity: 0.42,
-          blending: THREE.AdditiveBlending,
-          fog: false,
-          depthWrite: false
-        });
-        this.moonHalo = new THREE.Sprite(haloMat);
-        this.moonHalo.position.copy(CONFIG.moonPosition).add(new THREE.Vector3(0, 0, 1.5));
-        this.moonHalo.scale.set(36, 36, 1);
-        this.group.add(this.moonHalo);
       }
 
       _buildTerrain() {
         const size = 156;
-        const segs = 96;
+        const segs = QUALITY.terrainSegs;
         const geo = new THREE.PlaneGeometry(size, size, segs, segs);
         geo.rotateX(-Math.PI / 2);
 
@@ -1186,35 +1365,35 @@
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
 
-        const terrainMat = new THREE.MeshStandardMaterial({
+        const terrainMat = makeLitMaterial({
           map: this.tex.snowGround,
           vertexColors: true,
           roughness: 0.88,
           metalness: 0.02
         });
         const terrain = new THREE.Mesh(geo, terrainMat);
-        terrain.receiveShadow = true;
+        terrain.receiveShadow = QUALITY.shadows;
         this.group.add(terrain);
       }
 
       _buildFrozenPond() {
         // Glossy oval ice sheet
-        const iceGeo = new THREE.CircleGeometry(1, 32);
+        const iceGeo = new THREE.CircleGeometry(1, 24);
         iceGeo.rotateX(-Math.PI / 2);
         iceGeo.scale(CONFIG.pondRadiusX * 0.96, 1, CONFIG.pondRadiusZ * 0.96);
         const ice = new THREE.Mesh(iceGeo, this.mats.m.pondIce);
         ice.position.set(CONFIG.pondCenter.x, CONFIG.pondIceY, CONFIG.pondCenter.y);
-        ice.receiveShadow = true;
+        ice.receiveShadow = QUALITY.shadows;
         this.group.add(ice);
 
         // Dark partially-open icy patch in the center for realistic frozen pond contrast
-        const waterPatchGeo = new THREE.CircleGeometry(1, 24);
+        const waterPatchGeo = new THREE.CircleGeometry(1, 18);
         waterPatchGeo.rotateX(-Math.PI / 2);
         waterPatchGeo.scale(CONFIG.pondRadiusX * 0.42, 1, CONFIG.pondRadiusZ * 0.38);
-        const waterMat = new THREE.MeshStandardMaterial({
+        const waterMat = makeLitMaterial({
           color: 0x16385c,
           emissive: new THREE.Color(0x091c34),
-          emissiveIntensity: 0.4,
+          emissiveIntensity: 0.45,
           roughness: 0.08,
           metalness: 0.35
         });
@@ -1319,7 +1498,7 @@
 
         const merged = mergeGeometries(mountainGeos, false);
         for (const g of mountainGeos) g.dispose();
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = makeLitMaterial({
           vertexColors: true,
           roughness: 0.88,
           metalness: 0.04,
@@ -1334,15 +1513,26 @@
       _buildInstancedPines(obstacles) {
         const rng = createRng(1010);
 
-        // Build reusable 1-draw-call trunk geometry + 1-draw-call 3-tier snow-dusted foliage geometry
-        const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 1.3, 6);
+        // Merge trunk + 3 snow-dusted tiers into ONE single vertex-colored InstancedMesh (1 draw call, ~42 tris/tree!)
+        const pineParts = [];
+        const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 1.3, 5).toNonIndexed();
         trunkGeo.translate(0, 0.65, 0);
+        const trunkCount = trunkGeo.attributes.position.count;
+        const trunkCols = new Float32Array(trunkCount * 3);
+        const colTrunk = new THREE.Color(0x4b2f1c);
+        for (let i = 0; i < trunkCount; i++) {
+          trunkCols[i * 3] = colTrunk.r;
+          trunkCols[i * 3 + 1] = colTrunk.g;
+          trunkCols[i * 3 + 2] = colTrunk.b;
+        }
+        trunkGeo.setAttribute('color', new THREE.BufferAttribute(trunkCols, 3));
+        if (trunkGeo.attributes.uv) trunkGeo.deleteAttribute('uv');
+        pineParts.push(trunkGeo);
 
-        const foliageParts = [];
         const tiers = [
-          { r: 1.38, h: 2.1, y: 1.75 },
-          { r: 1.08, h: 1.85, y: 2.95 },
-          { r: 0.72, h: 1.55, y: 4.05 }
+          { r: 1.4,  h: 2.1,  y: 1.75 },
+          { r: 1.1,  h: 1.85, y: 2.95 },
+          { r: 0.74, h: 1.55, y: 4.05 }
         ];
         const colPineDark = new THREE.Color(0x143826);
         const colPineMid = new THREE.Color(0x1f5236);
@@ -1350,16 +1540,17 @@
         const tmp = new THREE.Color();
 
         for (const t of tiers) {
-          const g = new THREE.ConeGeometry(t.r, t.h, 7, 2).toNonIndexed();
+          const g = new THREE.ConeGeometry(t.r, t.h, 5, 1).toNonIndexed();
           g.translate(0, t.y, 0);
+          if (g.attributes.uv) g.deleteAttribute('uv');
           const pos = g.attributes.position;
           const cols = new Float32Array(pos.count * 3);
           for (let i = 0; i < pos.count; i++) {
             const localY = (pos.getY(i) - (t.y - t.h * 0.5)) / t.h;
-            if (localY > 0.45) {
-              tmp.copy(colPineMid).lerp(colSnowTip, smoothstep(0.45, 0.88, localY));
+            if (localY > 0.42) {
+              tmp.copy(colPineMid).lerp(colSnowTip, smoothstep(0.42, 0.92, localY));
             } else {
-              tmp.copy(colPineDark).lerp(colPineMid, localY / 0.45);
+              tmp.copy(colPineDark).lerp(colPineMid, localY / 0.42);
             }
             cols[i * 3] = tmp.r;
             cols[i * 3 + 1] = tmp.g;
@@ -1367,45 +1558,37 @@
           }
           g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
           g.computeVertexNormals();
-          foliageParts.push(g);
+          pineParts.push(g);
         }
-        const foliageGeo = mergeGeometries(foliageParts, false);
-        for (const g of foliageParts) g.dispose();
+        const pineGeo = mergeGeometries(pineParts, false);
+        for (const g of pineParts) g.dispose();
 
-        // Sample 380 pine placements ascending slopes & flanking village (strictly avoiding plaza, cottages, pond, paddock & train track!)
         const placements = [];
         const isClearForTree = (x, z) => {
-          // Keep foreground camera view corridor open
           if (z > 13.5 && Math.abs(x) < 22) return false;
-          // Keep central village & plaza open
           if (Math.hypot(x - CONFIG.plazaCenter.x, z - CONFIG.plazaCenter.z) < 19.8) return false;
-          // Keep reindeer paddock & stable open
           if (x > -24 && x < -10 && z > 0 && z < 11) return false;
-          // Keep frozen pond clear
           const pd = Math.hypot((x - CONFIG.pondCenter.x) / (CONFIG.pondRadiusX + 2.0), (z - CONFIG.pondCenter.y) / (CONFIG.pondRadiusZ + 2.0));
           if (pd < 1.0) return false;
-          // Keep building & train corridors clear
           for (const ob of obstacles) {
             if (Math.hypot(x - ob.x, z - ob.z) < ob.r + 2.1) return false;
           }
           return true;
         };
 
+        const targetPines = QUALITY.pineCount;
         let attempts = 0;
-        while (placements.length < 380 && attempts < 5000) {
+        while (placements.length < targetPines && attempts < 4500) {
           attempts++;
           let x, z;
-          if (placements.length < 240) {
-            // Mountain slopes & village backdrop
+          if (placements.length < Math.floor(targetPines * 0.65)) {
             x = (rng() - 0.5) * 124;
             z = -22 - rng() * 54;
-          } else if (placements.length < 320) {
-            // Left and right alpine flanks framing the 16:9 vista
+          } else if (placements.length < Math.floor(targetPines * 0.86)) {
             const side = rng() > 0.5 ? 1 : -1;
             x = side * (22 + rng() * 32);
             z = -24 + rng() * 38;
           } else {
-            // Select accent pines tucked between outer cottages and hillside
             const a = rng() * Math.PI * 2;
             const r = 21 + rng() * 14;
             x = Math.cos(a) * r;
@@ -1415,22 +1598,19 @@
 
           const y = getTerrainHeight(x, z);
           const distBack = clamp((-z - 16) / 55, 0, 1);
-          const scale = (0.78 + rng() * 0.72) * (1 + distBack * 0.45);
+          const scale = (0.82 + rng() * 0.72) * (1 + distBack * 0.45);
           placements.push({ x, y: y - 0.15, z, scale, rotY: rng() * Math.PI * 2 });
         }
 
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1c, roughness: 0.92 });
-        const foliageMat = new THREE.MeshStandardMaterial({
+        const pineMat = makeLitMaterial({
           vertexColors: true,
           roughness: 0.85,
           metalness: 0.02,
           flatShading: true
         });
-
-        const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, placements.length);
-        const foliages = new THREE.InstancedMesh(foliageGeo, foliageMat, placements.length);
-        foliages.castShadow = true;
-        foliages.receiveShadow = true;
+        const pines = new THREE.InstancedMesh(pineGeo, pineMat, placements.length);
+        pines.castShadow = false; // Distant pines skip shadow map for huge Mali-G31 speedup
+        pines.receiveShadow = false;
 
         const dummy = new THREE.Object3D();
         placements.forEach((p, idx) => {
@@ -1438,25 +1618,21 @@
           dummy.rotation.set(0, p.rotY, 0);
           dummy.scale.set(p.scale, p.scale * (0.95 + (idx % 5) * 0.05), p.scale);
           dummy.updateMatrix();
-          trunks.setMatrixAt(idx, dummy.matrix);
-          foliages.setMatrixAt(idx, dummy.matrix);
+          pines.setMatrixAt(idx, dummy.matrix);
         });
-        trunks.instanceMatrix.needsUpdate = true;
-        foliages.instanceMatrix.needsUpdate = true;
-        this.group.add(trunks, foliages);
+        pines.instanceMatrix.needsUpdate = true;
+        this.group.add(pines);
       }
 
       _buildSnowdriftsAndRocks() {
         const rng = createRng(1111);
-        // Instanced sculptural snowbanks framing the plaza outer edge & pond banks
-        const driftGeo = new THREE.SphereGeometry(1, 10, 8);
-        const count = 42;
+        const driftGeo = new THREE.SphereGeometry(1, 7, 5);
+        const count = QUALITY.driftCount;
         const drifts = new THREE.InstancedMesh(driftGeo, this.mats.m.snowCap, count);
-        drifts.receiveShadow = true;
+        drifts.receiveShadow = QUALITY.shadows;
 
         const dummy = new THREE.Object3D();
         let idx = 0;
-        // Foreground & side framing snowbanks
         const fixedDrifts = [
           [-18, 12.5, 3.6, 0.95, 2.2], [-11, 13.8, 3.2, 0.72, 1.8],
           [11.5, 13.6, 3.4, 0.78, 1.9], [18.5, 11.8, 3.9, 0.95, 2.3],
@@ -1465,6 +1641,7 @@
           [17.5, -7.8, 2.1, 0.55, 1.5]
         ];
         for (const [x, z, sx, sy, sz] of fixedDrifts) {
+          if (idx >= count) break;
           dummy.position.set(x, getTerrainHeight(x, z) - sy * 0.25, z);
           dummy.rotation.set(0, rng() * Math.PI, 0);
           dummy.scale.set(sx, sy, sz);
@@ -1485,6 +1662,35 @@
         }
         drifts.instanceMatrix.needsUpdate = true;
         this.group.add(drifts);
+      }
+
+      /* Baked Soft Contact / Blob Shadows (1 batched draw call — replaces dynamic PCF shadow map on Chromecast!) */
+      buildBlobShadows(villageObstacles, paddockObstacles) {
+        const batcher = new StaticBatcher();
+        const plane = new THREE.PlaneGeometry(1, 1);
+        plane.rotateX(-Math.PI / 2);
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+
+        const addBlob = (x, z, sx, sz, yOff = 0.045) => {
+          const gy = Math.max(getTerrainHeight(x, z), 0);
+          m.compose(new THREE.Vector3(x, gy + yOff, z), q, new THREE.Vector3(sx, 1, sz));
+          batcher.add(plane, this.mats.m.blobShadow, m, false, false);
+        };
+
+        // Grounding shadow under centerpiece Christmas tree (shifted slightly away from moon!)
+        addBlob(CONFIG.plazaCenter.x - 0.65, CONFIG.plazaCenter.z + 0.75, 9.2, 8.6, 0.105);
+
+        // Grounding soft shadows beneath every cottage & stable
+        for (const ob of [...villageObstacles, ...paddockObstacles]) {
+          addBlob(ob.x - 0.45, ob.z + 0.55, ob.r * 2.55, ob.r * 2.35, 0.045);
+        }
+        plane.dispose();
+
+        this.blobShadowGroup = new THREE.Group();
+        batcher.buildInto(this.blobShadowGroup);
+        this.blobShadowGroup.visible = !QUALITY.shadows;
+        this.group.add(this.blobShadowGroup);
       }
 
       update(elapsed) {
@@ -1511,42 +1717,45 @@
       }
 
       _setup() {
-        // Cool sky & winter snow bounce
-        const hemi = new THREE.HemisphereLight(0x5278b8, 0x2b3e5c, 0.82);
+        // Cool sky & winter snow bounce (slightly richer in Cast mode to replace frontFill directional light!)
+        const hemi = new THREE.HemisphereLight(
+          QUALITY.useLambert ? 0x648ed4 : 0x5278b8,
+          QUALITY.useLambert ? 0x364d73 : 0x2b3e5c,
+          QUALITY.useLambert ? 1.05 : 0.85
+        );
         this.scene.add(hemi);
 
-        // Single dynamic shadow-casting moonlight directional light (1024x1024 tight frustum)
-        const moonLight = new THREE.DirectionalLight(0xa9cbff, 1.35);
+        // Single moonlight directional light (shadows baked once on desktop; baked blob shadows on Cast!)
+        const moonLight = new THREE.DirectionalLight(0xb2d2ff, QUALITY.useLambert ? 1.42 : 1.38);
         moonLight.position.set(22, 34, -28);
-        moonLight.castShadow = true;
-        moonLight.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
-        moonLight.shadow.camera.near = 6;
-        moonLight.shadow.camera.far = 95;
-        moonLight.shadow.camera.left = -30;
-        moonLight.shadow.camera.right = 30;
-        moonLight.shadow.camera.top = 26;
-        moonLight.shadow.camera.bottom = -26;
-        moonLight.shadow.bias = -0.0007;
-        moonLight.shadow.normalBias = 0.035;
+        moonLight.castShadow = QUALITY.shadows;
+        if (QUALITY.shadows) {
+          moonLight.shadow.mapSize.set(CONFIG.shadowMapSize, CONFIG.shadowMapSize);
+          moonLight.shadow.camera.near = 6;
+          moonLight.shadow.camera.far = 95;
+          moonLight.shadow.camera.left = -30;
+          moonLight.shadow.camera.right = 30;
+          moonLight.shadow.camera.top = 26;
+          moonLight.shadow.camera.bottom = -26;
+          moonLight.shadow.bias = -0.0007;
+          moonLight.shadow.normalBias = 0.035;
+        }
         this.scene.add(moonLight);
 
-        // Subtle cool front-left fill so cottage fronts & elf silhouettes read crisply on a 65" TV
-        const frontFill = new THREE.DirectionalLight(0x7096cf, 0.42);
-        frontFill.position.set(-20, 14, 28);
-        frontFill.castShadow = false;
-        this.scene.add(frontFill);
-
-        // Strategic warm amber non-shadowing village accent lights (low GPU cost)
-        const warmConfigs = [
-          { pos: [0, 5.2, 2.2], color: 0xffb854, intensity: 28, distance: 26 },      // Centerpiece tree & plaza
-          { pos: [-11.0, 3.8, -7.2], color: 0xffa644, intensity: 18, distance: 20 }, // Bakery & West cottages
-          { pos: [8.5, 4.0, -8.5], color: 0xffac48, intensity: 18, distance: 20 },   // Chapel, Lodge & Station
-          { pos: [-15.2, 3.2, 5.2], color: 0xffa83e, intensity: 14, distance: 15 }   // Reindeer stable lantern
-        ];
+        // Cast mode uses 3 consolidated lights total (1 hemi + 1 dir + 1 warm village PointLight) for ~2.5x faster shader loop!
+        const warmConfigs = QUALITY.useLambert
+          ? [
+              { pos: [0, 6.2, 0.5], color: 0xffb850, intensity: 46, distance: 38 }
+            ]
+          : [
+              { pos: [0, 5.2, 2.2], color: 0xffb854, intensity: 30, distance: 28 },
+              { pos: [-11.5, 3.8, -6.5], color: 0xffa644, intensity: 20, distance: 22 },
+              { pos: [9.5, 4.0, -8.5], color: 0xffac48, intensity: 20, distance: 22 }
+            ];
 
         for (let i = 0; i < warmConfigs.length; i++) {
           const cfg = warmConfigs[i];
-          const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 1.65);
+          const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 1.55);
           pl.position.set(...cfg.pos);
           pl.castShadow = false;
           this.scene.add(pl);
@@ -1581,13 +1790,13 @@
         this.lamppostPositions = [];
       }
 
-      build() {
-        const batcher = new StaticBatcher();
+      build(sharedBatcher) {
+        const batcher = sharedBatcher || new StaticBatcher();
         this._buildPlazaAndPaths(batcher);
         this._buildCenterpieceTree(batcher);
         this._buildLamppostsAndBunting(batcher);
         this._buildParkBenches(batcher);
-        batcher.buildInto(this.group);
+        if (!sharedBatcher) batcher.buildInto(this.group);
         this._buildTreeGiftPool();
       }
 
@@ -1710,15 +1919,15 @@
 
         batcher.addMeshTree(treeRoot);
 
-        // Instanced Glossy Ornaments (Gold & Crimson — 1 draw call with per-instance color)
-        const ornGeo = new THREE.SphereGeometry(0.16, 10, 8);
-        const ornMat = new THREE.MeshStandardMaterial({
+        // Instanced Glossy Ornaments (low-poly sphere, 1 draw call!)
+        const ornGeo = new THREE.SphereGeometry(0.16, 6, 5);
+        const ornMat = makeLitMaterial({
           roughness: 0.22,
           metalness: 0.65,
-          emissive: new THREE.Color(0x281208),
-          emissiveIntensity: 0.35
+          emissive: new THREE.Color(0x3a1c0a),
+          emissiveIntensity: 0.4
         });
-        const ornCount = 72;
+        const ornCount = QUALITY.ornamentCount;
         const ornaments = new THREE.InstancedMesh(ornGeo, ornMat, ornCount);
         const dummy = new THREE.Object3D();
         const ornPalette = [
@@ -1743,8 +1952,8 @@
         if (ornaments.instanceColor) ornaments.instanceColor.needsUpdate = true;
         this.group.add(ornaments);
 
-        // Twinkling Warm String Lights (1 GPU shader draw call!)
-        const lightCount = 150;
+        // Twinkling Warm String Lights (1 GPU analytic shader draw call — zero texture fetch!)
+        const lightCount = QUALITY.treeLightCount;
         const lPos = new Float32Array(lightCount * 3);
         const lCol = new Float32Array(lightCount * 3);
         const lPhase = new Float32Array(lightCount);
@@ -1779,8 +1988,7 @@
           blending: THREE.AdditiveBlending,
           uniforms: {
             uTime: { value: 0 },
-            uScale: { value: 1 },
-            uTex: { value: this.tex.softCircle }
+            uScale: { value: 1 }
           },
           vertexShader: `
             attribute vec3 aColor;
@@ -1794,18 +2002,20 @@
               vColor = aColor;
               vBright = tw;
               vec4 mv = modelViewMatrix * vec4(position, 1.0);
-              gl_PointSize = (310.0 * uScale * (0.85 + 0.35 * tw)) / max(-mv.z, 1.0);
+              gl_PointSize = clamp((280.0 * uScale * (0.85 + 0.32 * tw)) / max(-mv.z, 1.0), 2.5, 16.0);
               gl_Position = projectionMatrix * mv;
             }
           `,
           fragmentShader: `
-            uniform sampler2D uTex;
             varying vec3 vColor;
             varying float vBright;
             void main() {
-              float m = texture2D(uTex, gl_PointCoord).a;
-              if (m < 0.03) discard;
-              gl_FragColor = vec4(vColor * (1.1 + vBright * 0.4), m * (0.72 + 0.28 * vBright));
+              vec2 uv = gl_PointCoord - vec2(0.5);
+              float d2 = dot(uv, uv);
+              if (d2 > 0.25) discard;
+              float m = (1.0 - d2 * 4.0);
+              m *= m;
+              gl_FragColor = vec4(vColor * (1.1 + vBright * 0.4), m * (0.76 + 0.24 * vBright));
             }
           `
         });
@@ -2086,8 +2296,8 @@
         this.clockMinuteHand = null;
       }
 
-      build() {
-        const batcher = new StaticBatcher();
+      build(sharedBatcher) {
+        const batcher = sharedBatcher || new StaticBatcher();
         const cx = CONFIG.plazaCenter.x;
         const cz = CONFIG.plazaCenter.z;
 
@@ -2111,7 +2321,7 @@
           this._buildStructure(s, batcher);
         }
 
-        batcher.buildInto(this.group);
+        if (!sharedBatcher) batcher.buildInto(this.group);
         this._buildInstancedIcicles();
       }
 
@@ -2601,11 +2811,11 @@
         this.obstacles = [];
       }
 
-      build() {
-        const batcher = new StaticBatcher();
+      build(sharedBatcher) {
+        const batcher = sharedBatcher || new StaticBatcher();
         this._buildTimberStable(batcher);
         this._buildFenceAndHayTrough(batcher);
-        batcher.buildInto(this.group);
+        if (!sharedBatcher) batcher.buildInto(this.group);
         this._buildReindeerHerd();
       }
 
@@ -2788,11 +2998,7 @@
       }
 
       _buildReindeerHerd() {
-        const rudolphNoseMat = new THREE.MeshStandardMaterial({
-          color: 0xff2b38,
-          emissive: 0xff1e2a,
-          emissiveIntensity: 1.5
-        });
+        const rudolphNoseMat = new THREE.MeshBasicMaterial({ color: 0xff2b38 });
 
         const herdSpecs = [
           { x: -13.1, z: 4.5, yaw: 1.22, hasBell: true, scale: 1.04, phase: 0.0, coat: 0x7b5234 },
@@ -2972,14 +3178,16 @@
         this.smokestackTip = new THREE.Vector3();
         this.steamAccumulator = 0;
         this.trackObstacles = [];
+        this._pFront = new THREE.Vector3();
+        this._pRear = new THREE.Vector3();
       }
 
-      build() {
+      build(sharedBatcher) {
         this._buildSpline();
-        const batcher = new StaticBatcher();
+        const batcher = sharedBatcher || new StaticBatcher();
         this._buildTrackAndTrestle(batcher);
         this._buildStoneArchedBridge(batcher);
-        batcher.buildInto(this.group);
+        if (!sharedBatcher) batcher.buildInto(this.group);
         this._buildTrainConsist();
         this.update(0, 0);
       }
@@ -3026,8 +3234,8 @@
         const up = new THREE.Vector3(0, 1, 0);
         const railOffset = 0.42;
 
-        // 1. Continuous left & right steel rails (2 tubes merged into 1 draw call)
-        const railSamples = 180;
+        // 1. Continuous left & right steel rails (lean segment count for Mali-G31 vertex throughput)
+        const railSamples = QUALITY.useLambert ? 96 : 150;
         const leftPts = [];
         const rightPts = [];
         for (let i = 0; i < railSamples; i++) {
@@ -3040,15 +3248,16 @@
         }
         const leftCurve = new THREE.CatmullRomCurve3(leftPts, true);
         const rightCurve = new THREE.CatmullRomCurve3(rightPts, true);
-        const leftRailGeo = new THREE.TubeGeometry(leftCurve, 180, 0.045, 4, true);
-        const rightRailGeo = new THREE.TubeGeometry(rightCurve, 180, 0.045, 4, true);
+        const leftRailGeo = new THREE.TubeGeometry(leftCurve, railSamples, 0.045, 3, true);
+        const rightRailGeo = new THREE.TubeGeometry(rightCurve, railSamples, 0.045, 3, true);
         batcher.add(leftRailGeo, this.mats.m.steelRail, null, false, false);
         batcher.add(rightRailGeo, this.mats.m.steelRail, null, false, false);
         leftRailGeo.dispose();
         rightRailGeo.dispose();
 
         // 2. Instanced wooden railway sleepers/ties (1 draw call!)
-        const tieCount = Math.floor(this.trackLength / 0.85);
+        const tieStep = QUALITY.useLambert ? 1.25 : 0.9;
+        const tieCount = Math.floor(this.trackLength / tieStep);
         const tieGeo = new THREE.BoxGeometry(1.38, 0.11, 0.22);
         const ties = new THREE.InstancedMesh(tieGeo, this.mats.m.timberDark, tieCount);
         const dummy = new THREE.Object3D();
@@ -3226,8 +3435,14 @@
           { geo: new THREE.ConeGeometry(0.62, 0.72, 4), color: 0x9c2029, pos: [0, 0.42, 1.98], rot: [Math.PI / 2, Math.PI / 4, 0] },
           { geo: new THREE.CylinderGeometry(0.16, 0.16, 0.24, 10), color: 0xf2c14e, pos: [0, 1.34, 1.66], rot: [Math.PI / 2, 0, 0] }
         ];
+        if (QUALITY.staticTrainWheels) {
+          for (const wz of [-1.15, -0.32, 0.55, 1.25]) {
+            locoShellParts.push({ geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 8), color: 0x252c38, pos: [-0.56, 0.36, wz], rot: [0, 0, Math.PI / 2] });
+            locoShellParts.push({ geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 8), color: 0x252c38, pos: [0.56, 0.36, wz], rot: [0, 0, Math.PI / 2] });
+          }
+        }
         const locoShell = new THREE.Mesh(mergeColoredParts(locoShellParts), this.mats.m.vertexColorGloss);
-        locoShell.castShadow = true;
+        locoShell.castShadow = QUALITY.shadows;
         loco.add(locoShell);
 
         // Glowing cab windows & headlamp lens batched (2 calls)
@@ -3259,16 +3474,19 @@
         headlampHalo.scale.set(2.4, 2.4, 1);
         loco.add(headlampHalo);
 
-        const axleWheelGeo = mergeColoredParts([
-          { geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 10), color: 0x252c38, pos: [-0.56, 0, 0], rot: [0, 0, Math.PI / 2] },
-          { geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 10), color: 0x252c38, pos: [0.56, 0, 0], rot: [0, 0, Math.PI / 2] },
-          { geo: new THREE.CylinderGeometry(0.05, 0.05, 1.16, 6), color: 0x566275, pos: [0, 0, 0], rot: [0, 0, Math.PI / 2] }
-        ]);
-        for (const wz of [-1.15, -0.32, 0.55, 1.25]) {
-          const axle = new THREE.Mesh(axleWheelGeo, this.mats.m.vertexColorGloss);
-          axle.position.set(0, 0.36, wz);
-          loco.add(axle);
-          this.driveWheels.push(axle);
+        let axleWheelGeo = null;
+        if (!QUALITY.staticTrainWheels) {
+          axleWheelGeo = mergeColoredParts([
+            { geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 10), color: 0x252c38, pos: [-0.56, 0, 0], rot: [0, 0, Math.PI / 2] },
+            { geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 10), color: 0x252c38, pos: [0.56, 0, 0], rot: [0, 0, Math.PI / 2] },
+            { geo: new THREE.CylinderGeometry(0.05, 0.05, 1.16, 6), color: 0x566275, pos: [0, 0, 0], rot: [0, 0, Math.PI / 2] }
+          ]);
+          for (const wz of [-1.15, -0.32, 0.55, 1.25]) {
+            const axle = new THREE.Mesh(axleWheelGeo, this.mats.m.vertexColorGloss);
+            axle.position.set(0, 0.36, wz);
+            loco.add(axle);
+            this.driveWheels.push(axle);
+          }
         }
 
         this.group.add(loco);
@@ -3293,8 +3511,14 @@
             shellParts.push({ geo: new THREE.BoxGeometry(0.84, 0.46, 0.88), color: 0x9c2029, pos: [0, 2.08, 0] });
             shellParts.push({ geo: new THREE.BoxGeometry(0.98, 0.1, 1.02), color: 0xeff6ff, pos: [0, 2.34, 0] });
           }
+          if (QUALITY.staticTrainWheels) {
+            for (const wz of [-length * 0.34, length * 0.34]) {
+              shellParts.push({ geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 8), color: 0x252c38, pos: [-0.54, 0.32, wz], rot: [0, 0, Math.PI / 2] });
+              shellParts.push({ geo: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 8), color: 0x252c38, pos: [0.54, 0.32, wz], rot: [0, 0, Math.PI / 2] });
+            }
+          }
           const shellMesh = new THREE.Mesh(mergeColoredParts(shellParts), this.mats.m.vertexColorGloss);
-          shellMesh.castShadow = true;
+          shellMesh.castShadow = QUALITY.shadows;
           shellMesh.userData.dynamic = true;
           car.add(shellMesh);
 
@@ -3337,11 +3561,13 @@
             car.add(tailLamp);
           }
 
-          for (const wz of [-length * 0.34, length * 0.34]) {
-            const axle = new THREE.Mesh(axleWheelGeo, this.mats.m.vertexColorGloss);
-            axle.position.set(0, 0.32, wz);
-            car.add(axle);
-            this.driveWheels.push(axle);
+          if (!QUALITY.staticTrainWheels && axleWheelGeo) {
+            for (const wz of [-length * 0.34, length * 0.34]) {
+              const axle = new THREE.Mesh(axleWheelGeo, this.mats.m.vertexColorGloss);
+              axle.position.set(0, 0.32, wz);
+              car.add(axle);
+              this.driveWheels.push(axle);
+            }
           }
 
           this.group.add(car);
@@ -3360,9 +3586,9 @@
       update(dt) {
         this.progress = (this.progress + (this.speedUnitsPerSec * dt) / this.trackLength) % 1;
 
-        // Place each car accurately along the closed spline using front/rear bogie lookAt
-        const pFront = new THREE.Vector3();
-        const pRear = new THREE.Vector3();
+        // Place each car accurately along the closed spline with zero per-frame allocations
+        const pFront = this._pFront;
+        const pRear = this._pRear;
         const halfBogie = 1.1;
 
         for (const car of this.cars) {
@@ -3422,7 +3648,7 @@
 
       _buildSnowfall() {
         const rng = createRng(1313);
-        const count = CONFIG.snowParticleCount;
+        const count = QUALITY.snowCount;
         const pos = new Float32Array(count * 3);
         const speed = new Float32Array(count);
         const size = new Float32Array(count);
@@ -3433,7 +3659,7 @@
           pos[i * 3 + 1] = rng() * 34;
           pos[i * 3 + 2] = -38 + rng() * 76;
           speed[i] = 1.65 + rng() * 1.95;
-          size[i] = 1.6 + rng() * 2.6;
+          size[i] = 1.6 + rng() * 2.4;
           phase[i] = rng() * Math.PI * 2;
         }
 
@@ -3442,15 +3668,17 @@
         geo.setAttribute('aSpeed', new THREE.BufferAttribute(speed, 1));
         geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
         geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+        this.snowGeo = geo;
+        this.maxSnowCount = count;
 
-        // 100% GPU-animated snowfall (zero CPU vertex loop per frame!)
+        // 100% GPU-animated snowfall with analytic circular falloff (zero texture fetch per pixel!)
+        const maxPt = QUALITY.useLambert ? '6.5' : '9.5';
         this.snowMat = new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
           uniforms: {
             uTime: { value: 0 },
-            uScale: { value: 1 },
-            uTex: { value: this.tex.softCircle }
+            uScale: { value: 1 }
           },
           vertexShader: `
             attribute float aSpeed;
@@ -3463,20 +3691,21 @@
               vec3 p = position;
               float fallH = 34.0;
               p.y = mod(p.y - uTime * aSpeed, fallH);
-              p.x += sin(uTime * 0.65 + aPhase) * 1.35 + cos(uTime * 0.35 + p.y * 0.15) * 0.55;
+              p.x += sin(uTime * 0.65 + aPhase) * 1.35;
               p.z += cos(uTime * 0.52 + aPhase * 1.3) * 0.9;
               vAlpha = smoothstep(0.0, 2.5, p.y) * smoothstep(fallH, fallH - 3.0, p.y) * 0.86;
               vec4 mv = modelViewMatrix * vec4(p, 1.0);
-              gl_PointSize = clamp((aSize * 56.0 * uScale) / max(-mv.z, 2.0), 1.5, 11.0);
+              gl_PointSize = clamp((aSize * 50.0 * uScale) / max(-mv.z, 2.0), 1.5, ${maxPt});
               gl_Position = projectionMatrix * mv;
             }
           `,
           fragmentShader: `
-            uniform sampler2D uTex;
             varying float vAlpha;
             void main() {
-              float a = texture2D(uTex, gl_PointCoord).a;
-              if (a < 0.05) discard;
+              vec2 uv = gl_PointCoord - vec2(0.5);
+              float d2 = dot(uv, uv);
+              if (d2 > 0.25) discard;
+              float a = 1.0 - d2 * 4.0;
               gl_FragColor = vec4(0.92, 0.96, 1.0, a * vAlpha);
             }
           `
@@ -3486,8 +3715,14 @@
         this.scene.add(this.snowPoints);
       }
 
+      setSnowDensity(fraction) {
+        if (this.snowGeo) {
+          this.snowGeo.setDrawRange(0, Math.max(120, Math.floor(this.maxSnowCount * clamp(fraction, 0.25, 1))));
+        }
+      }
+
       _buildSmokeAndSteamSystem() {
-        const n = CONFIG.smokeParticleCount;
+        const n = QUALITY.smokeCount;
         this.smokePool = [];
         this.smokeCursor = 0;
 
@@ -3520,8 +3755,7 @@
           transparent: true,
           depthWrite: false,
           uniforms: {
-            uScale: { value: 1 },
-            uTex: { value: this.tex.softCircle }
+            uScale: { value: 1 }
           },
           vertexShader: `
             attribute float aSize;
@@ -3534,19 +3768,21 @@
               vAlpha = aAlpha;
               vBright = aBright;
               vec4 mv = modelViewMatrix * vec4(position, 1.0);
-              gl_PointSize = (aSize * 280.0 * uScale) / max(-mv.z, 2.0);
+              gl_PointSize = clamp((aSize * 250.0 * uScale) / max(-mv.z, 2.0), 0.0, 44.0);
               gl_Position = projectionMatrix * mv;
             }
           `,
           fragmentShader: `
-            uniform sampler2D uTex;
             varying float vAlpha;
             varying float vBright;
             void main() {
-              if (vAlpha <= 0.005) discard;
-              float m = texture2D(uTex, gl_PointCoord).a;
-              if (m < 0.04) discard;
-              vec3 col = mix(vec3(0.68, 0.76, 0.88), vec3(0.95, 0.97, 1.0), vBright);
+              if (vAlpha <= 0.01) discard;
+              vec2 uv = gl_PointCoord - vec2(0.5);
+              float d2 = dot(uv, uv);
+              if (d2 > 0.25) discard;
+              float m = 1.0 - d2 * 4.0;
+              m *= m;
+              vec3 col = mix(vec3(0.72, 0.8, 0.92), vec3(0.96, 0.98, 1.0), vBright);
               gl_FragColor = vec4(col, m * vAlpha);
             }
           `
@@ -3779,26 +4015,26 @@
       }
 
       _buildSleighAndReindeer() {
-        const sleighRed = new THREE.MeshStandardMaterial({
+        const sleighRed = makeLitMaterial({
           color: 0xc9222d,
           emissive: new THREE.Color(0x3a080c),
           emissiveIntensity: 0.55,
           roughness: 0.35,
           metalness: 0.25
         });
-        const coatMat = new THREE.MeshStandardMaterial({
+        const coatMat = makeLitMaterial({
           color: 0x9c6a46,
           emissive: new THREE.Color(0x201208),
           emissiveIntensity: 0.4,
           roughness: 0.78
         });
-        const whiteFur = new THREE.MeshStandardMaterial({
+        const whiteFur = makeLitMaterial({
           color: 0xf4f7ff,
           emissive: new THREE.Color(0x283044),
           emissiveIntensity: 0.35,
           roughness: 0.85
         });
-        const skinMat = new THREE.MeshStandardMaterial({ color: 0xf7cbb0, roughness: 0.7 });
+        const skinMat = makeLitMaterial({ color: 0xf7cbb0, roughness: 0.7 });
 
         // Ornate Sleigh Hull
         const hull = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.88, 2.55), sleighRed);
@@ -3825,7 +4061,7 @@
         }
 
         // Brimming Toy Sack
-        const sack = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8c562c, roughness: 0.88 }));
+        const sack = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 6), makeLitMaterial({ color: 0x8c562c, roughness: 0.88 }));
         sack.scale.set(1.0, 1.15, 0.95);
         sack.position.set(0, 1.38, -0.88);
         this.sleighGroup.add(sack);
@@ -3959,12 +4195,13 @@
       }
 
       _buildStardustTrail() {
-        const n = CONFIG.santaTrailCount;
+        const n = QUALITY.santaTrailCount;
         this.trailPool = [];
         this.trailCursor = 0;
         this.trailPos = new Float32Array(n * 3);
         this.trailAlpha = new Float32Array(n);
         this.trailSize = new Float32Array(n);
+        this._rearWorld = new THREE.Vector3();
 
         for (let i = 0; i < n; i++) {
           this.trailPool.push({ alive: false, age: 0, life: 1, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0 });
@@ -3982,8 +4219,7 @@
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           uniforms: {
-            uScale: { value: 1 },
-            uTex: { value: this.tex.softCircle }
+            uScale: { value: 1 }
           },
           vertexShader: `
             attribute float aAlpha;
@@ -3993,16 +4229,19 @@
             void main() {
               vAlpha = aAlpha;
               vec4 mv = modelViewMatrix * vec4(position, 1.0);
-              gl_PointSize = (aSize * 540.0 * uScale) / max(-mv.z, 2.0);
+              gl_PointSize = clamp((aSize * 500.0 * uScale) / max(-mv.z, 2.0), 0.0, 18.0);
               gl_Position = projectionMatrix * mv;
             }
           `,
           fragmentShader: `
-            uniform sampler2D uTex;
             varying float vAlpha;
             void main() {
               if (vAlpha <= 0.01) discard;
-              float m = texture2D(uTex, gl_PointCoord).a;
+              vec2 uv = gl_PointCoord - vec2(0.5);
+              float d2 = dot(uv, uv);
+              if (d2 > 0.25) discard;
+              float m = 1.0 - d2 * 4.0;
+              m *= m;
               vec3 col = mix(vec3(1.0, 0.72, 0.25), vec3(1.0, 0.96, 0.72), m);
               gl_FragColor = vec4(col, m * vAlpha);
             }
@@ -4081,10 +4320,10 @@
 
             // Spawn sparkling golden dust behind sleigh runners
             this.trailSpawnAcc += dt;
-            while (this.trailSpawnAcc >= 0.045) {
-              this.trailSpawnAcc -= 0.045;
-              const rearWorld = new THREE.Vector3(0, 0.35, -1.8).applyMatrix4(this.sleighGroup.matrixWorld);
-              this._spawnDust(rearWorld);
+            while (this.trailSpawnAcc >= 0.055) {
+              this.trailSpawnAcc -= 0.055;
+              this._rearWorld.set(0, 0.35, -1.8).applyMatrix4(this.sleighGroup.matrixWorld);
+              this._spawnDust(this._rearWorld);
             }
           }
         }
@@ -4168,41 +4407,61 @@
         this.bodyGroup = new THREE.Group();
         this.root.add(this.bodyGroup);
 
-        // Articulated Legs (each merged shin + boot = 1 draw call!)
-        const legGeo = mergeColoredParts([
-          { geo: new THREE.CylinderGeometry(0.06, 0.055, 0.34, 6), color: 0xf4f7ff, pos: [0, -0.17, 0] },
-          { geo: new THREE.BoxGeometry(0.12, 0.1, 0.2), color: 0x2a1c14, pos: [0, -0.32, 0.04] }
-        ]);
-        this.leftLeg = new THREE.Mesh(legGeo, mats.m.vertexColor);
-        this.leftLeg.position.set(-0.1, 0.36, 0);
-        this.rightLeg = new THREE.Mesh(legGeo, mats.m.vertexColor);
-        this.rightLeg.position.set(0.1, 0.36, 0);
-        this.bodyGroup.add(this.leftLeg, this.rightLeg);
+        // Articulated Legs & Torso (Cast mode collapses into 3 draw calls per visible elf!)
+        if (QUALITY.simpleElves) {
+          const fullBodyMesh = new THREE.Mesh(
+            mergeColoredParts([
+              { geo: new THREE.ConeGeometry(0.24, 0.52, 7), color: palette.tunic, pos: [0, 0.58, 0] },
+              { geo: new THREE.TorusGeometry(0.15, 0.045, 5, 9), color: 0xf4f7ff, pos: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0] },
+              { geo: new THREE.CylinderGeometry(0.19, 0.2, 0.06, 7), color: 0x2a1c14, pos: [0, 0.48, 0] },
+              { geo: new THREE.SphereGeometry(0.17, 8, 6), color: 0xf7cbb2, pos: [0, 0.96, 0] },
+              { geo: new THREE.ConeGeometry(0.18, 0.42, 7), color: palette.hat, pos: [0, 1.24, -0.02], rot: [-0.16, 0, 0] },
+              { geo: new THREE.SphereGeometry(0.055, 5, 5), color: 0xf4f7ff, pos: [0, 1.45, -0.06] },
+              { geo: new THREE.CylinderGeometry(0.06, 0.055, 0.34, 5), color: 0xf4f7ff, pos: [-0.1, 0.19, 0] },
+              { geo: new THREE.BoxGeometry(0.12, 0.1, 0.2), color: 0x2a1c14, pos: [-0.1, 0.04, 0.04] },
+              { geo: new THREE.CylinderGeometry(0.06, 0.055, 0.34, 5), color: 0xf4f7ff, pos: [0.1, 0.19, 0] },
+              { geo: new THREE.BoxGeometry(0.12, 0.1, 0.2), color: 0x2a1c14, pos: [0.1, 0.04, 0.04] }
+            ]),
+            mats.m.vertexColor
+          );
+          this.bodyGroup.add(fullBodyMesh);
+          this.headGroup = new THREE.Group();
+          this.leftLeg = new THREE.Group();
+          this.rightLeg = new THREE.Group();
+        } else {
+          const legGeo = mergeColoredParts([
+            { geo: new THREE.CylinderGeometry(0.06, 0.055, 0.34, 6), color: 0xf4f7ff, pos: [0, -0.17, 0] },
+            { geo: new THREE.BoxGeometry(0.12, 0.1, 0.2), color: 0x2a1c14, pos: [0, -0.32, 0.04] }
+          ]);
+          this.leftLeg = new THREE.Mesh(legGeo, mats.m.vertexColor);
+          this.leftLeg.position.set(-0.1, 0.36, 0);
+          this.rightLeg = new THREE.Mesh(legGeo, mats.m.vertexColor);
+          this.rightLeg.position.set(0.1, 0.36, 0);
+          this.bodyGroup.add(this.leftLeg, this.rightLeg);
 
-        // Merged cozy tunic torso + white fur collar + belt (1 draw call!)
-        const torsoMesh = new THREE.Mesh(
-          mergeColoredParts([
-            { geo: new THREE.ConeGeometry(0.24, 0.52, 8), color: palette.tunic, pos: [0, 0.58, 0] },
-            { geo: new THREE.TorusGeometry(0.15, 0.045, 6, 10), color: 0xf4f7ff, pos: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0] },
-            { geo: new THREE.CylinderGeometry(0.19, 0.2, 0.06, 8), color: 0x2a1c14, pos: [0, 0.48, 0] }
-          ]),
-          mats.m.vertexColor
-        );
-        torsoMesh.castShadow = true;
-        this.bodyGroup.add(torsoMesh);
+          const torsoMesh = new THREE.Mesh(
+            mergeColoredParts([
+              { geo: new THREE.ConeGeometry(0.24, 0.52, 8), color: palette.tunic, pos: [0, 0.58, 0] },
+              { geo: new THREE.TorusGeometry(0.15, 0.045, 6, 10), color: 0xf4f7ff, pos: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0] },
+              { geo: new THREE.CylinderGeometry(0.19, 0.2, 0.06, 8), color: 0x2a1c14, pos: [0, 0.48, 0] }
+            ]),
+            mats.m.vertexColor
+          );
+          torsoMesh.castShadow = QUALITY.shadows;
+          this.bodyGroup.add(torsoMesh);
 
-        // Merged head + pointed elf hat + pom-pom (1 draw call!)
-        this.headGroup = new THREE.Mesh(
-          mergeColoredParts([
-            { geo: new THREE.SphereGeometry(0.17, 10, 8), color: 0xf7cbb2, pos: [0, 0, 0] },
-            { geo: new THREE.ConeGeometry(0.18, 0.42, 8), color: palette.hat, pos: [0, 0.28, -0.02], rot: [-0.16, 0, 0] },
-            { geo: new THREE.SphereGeometry(0.055, 6, 6), color: 0xf4f7ff, pos: [0, 0.49, -0.06] }
-          ]),
-          mats.m.vertexColor
-        );
-        this.headGroup.position.y = 0.96;
-        this.headGroup.castShadow = true;
-        this.bodyGroup.add(this.headGroup);
+          this.headGroup = new THREE.Mesh(
+            mergeColoredParts([
+              { geo: new THREE.SphereGeometry(0.17, 10, 8), color: 0xf7cbb2, pos: [0, 0, 0] },
+              { geo: new THREE.ConeGeometry(0.18, 0.42, 8), color: palette.hat, pos: [0, 0.28, -0.02], rot: [-0.16, 0, 0] },
+              { geo: new THREE.SphereGeometry(0.055, 6, 6), color: 0xf4f7ff, pos: [0, 0.49, -0.06] }
+            ]),
+            mats.m.vertexColor
+          );
+          this.headGroup.position.y = 0.96;
+          this.headGroup.castShadow = QUALITY.shadows;
+          this.bodyGroup.add(this.headGroup);
+        }
 
         // Articulated Arms (each merged sleeve + mitten = 1 draw call!)
         const armGeo = mergeColoredParts([
@@ -5299,6 +5558,10 @@
 
         this.userInteracting = false;
         this.idleReturnTimer = 0;
+        this._baseOffset = CONFIG.cameraHomePos.clone().sub(CONFIG.cameraHomeTarget);
+        this._baseRadius = Math.hypot(this._baseOffset.x, this._baseOffset.z);
+        this._desiredPos = new THREE.Vector3();
+        this._desiredTarget = new THREE.Vector3();
 
         this.controls.addEventListener('start', () => {
           this.userInteracting = true;
@@ -5327,26 +5590,25 @@
           }
         }
 
-        // Gentle multi-harmonic establishing shot drift keeping all landmarks framed in 16:9
-        const baseOffset = CONFIG.cameraHomePos.clone().sub(CONFIG.cameraHomeTarget);
-        const radius = Math.hypot(baseOffset.x, baseOffset.z) + Math.sin(elapsed * 0.085) * 1.1;
+        // Gentle multi-harmonic establishing shot drift (zero per-frame heap allocations!)
+        const radius = this._baseRadius + Math.sin(elapsed * 0.085) * 1.1;
         const azimuth = Math.sin(elapsed * 0.105) * 0.125; // ±7.2 deg slow cinematic pan
         const elevY = CONFIG.cameraHomePos.y + Math.sin(elapsed * 0.14 + 0.7) * 0.72;
 
-        const desiredPos = new THREE.Vector3(
+        this._desiredPos.set(
           CONFIG.cameraHomeTarget.x + Math.sin(azimuth) * radius,
           elevY,
           CONFIG.cameraHomeTarget.z + Math.cos(azimuth) * radius
         );
-        const desiredTarget = new THREE.Vector3(
+        this._desiredTarget.set(
           CONFIG.cameraHomeTarget.x + Math.sin(elapsed * 0.09) * 0.65,
           CONFIG.cameraHomeTarget.y + Math.cos(elapsed * 0.11) * 0.28,
           CONFIG.cameraHomeTarget.z
         );
 
         const blend = clamp(dt * 2.2, 0, 1);
-        this.camera.position.lerp(desiredPos, blend);
-        this.controls.target.lerp(desiredTarget, blend);
+        this.camera.position.lerp(this._desiredPos, blend);
+        this.controls.target.lerp(this._desiredTarget, blend);
         this.controls.update();
       }
     }
@@ -5554,9 +5816,10 @@
         const drawClass = p.drawCalls <= 160 ? 'pass' : 'warn';
 
         this.metricsEl.innerHTML = `
+          <div class="row"><span>Profile / Scale:</span><span>${QUALITY.tier.toUpperCase()} (${Math.round(this.app.adaptiveScale * 100)}%) | ${QUALITY.useLambert ? 'Lambert' : 'PBR'}</span></div>
           <div class="row"><span>FPS (avg / p95):</span><span class="${fpsClass}">${p.avgFps} / ${p.p95Fps} FPS</span></div>
           <div class="row"><span>Frame Time (avg / max):</span><span>${p.avgFrameMs} / ${p.maxFrameMs} ms</span></div>
-          <div class="row"><span>Viewport / DPR:</span><span>${p.width}×${p.height} @ ${p.pixelRatio}x</span></div>
+          <div class="row"><span>Buffer / DPR:</span><span>${p.width}×${p.height} @ ${p.pixelRatio}x</span></div>
           <div class="row"><span>Draw Calls / Tris:</span><span class="${drawClass}">${p.drawCalls} calls / ${(p.triangles / 1000).toFixed(1)}k tris</span></div>
           <div class="row"><span>GPU Memory (Geos/Tex):</span><span>${p.geometries} / ${p.textures} (~${p.textureVRAMMB} MB)</span></div>
           <div class="row"><span>Active Elves (Pool ${e.poolSize}):</span><span>${e.visibleElves} visible | ${e.activeStories.length} stories</span></div>
@@ -5582,9 +5845,18 @@
       constructor() {
         this.stage = document.getElementById('tv-stage');
         this.loadingEl = document.getElementById('loading-screen');
+        this.fpsPill = document.getElementById('fps-pill');
+        this.quality = QUALITY;
         this.simElapsed = 0;
         this.lastFrameTime = performance.now();
         this.overlayRefreshAcc = 0;
+
+        // Adaptive FPS governor guarantees >= 30 FPS on low-power Chromecast GPUs
+        this.adaptiveScale = 1.0;
+        this.wallElapsed = 0;
+        this.watchdogFrames = 0;
+        this.watchdogElapsed = 0;
+        this.watchdogSteps = 0;
 
         this._initRendererAndScene();
         this._buildWorld();
@@ -5592,10 +5864,17 @@
 
         this.verifier = new VerificationSuite(this);
 
+        if (QUALITY.showStats && this.fpsPill) {
+          this.fpsPill.classList.add('visible');
+        }
+
         // Expose clean diagnostics handle for automated & browser inspection
         window.__WONDERLAND__ = {
           app: this,
+          quality: QUALITY,
           getStats: () => ({
+            tier: QUALITY.tier,
+            adaptiveScale: this.adaptiveScale,
             perf: this.verifier.getPerformanceSnapshot(),
             elves: this.elfScheduler.getSummary(),
             santa: {
@@ -5613,8 +5892,11 @@
           toggleOverlay: () => this.verifier.setVisible(!this.verifier.visible)
         };
 
-        // Run initial resize & warm frame, then fade loading curtain cleanly
+        // Run initial resize & warm frame (bakes static desktop shadow map once!), then fade loading curtain
         this._handleResize();
+        if (QUALITY.shadows) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
         this.renderer.render(this.scene, this.camera);
 
         const params = new URLSearchParams(window.location.search);
@@ -5632,17 +5914,21 @@
 
       _initRendererAndScene() {
         this.renderer = new THREE.WebGLRenderer({
-          antialias: true,
+          antialias: QUALITY.antialias,
           powerPreference: 'high-performance',
           stencil: false
         });
         // Strict Chromecast GPU fill-rate cap: max pixelRatio = 1
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio));
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.12;
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.toneMapping = QUALITY.toneMapping;
+        this.renderer.toneMappingExposure = QUALITY.exposure;
+        this.renderer.shadowMap.enabled = QUALITY.shadows;
+        if (QUALITY.shadows) {
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          // Bake static architecture/tree shadows once (0 ms per-frame shadow depth pass!)
+          this.renderer.shadowMap.autoUpdate = false;
+        }
         this.stage.appendChild(this.renderer.domElement);
 
         this.scene = new THREE.Scene();
@@ -5653,26 +5939,35 @@
         this.camera = new THREE.PerspectiveCamera(CONFIG.cameraFov, CONFIG.aspect, 0.5, 320);
         this.cameraRig = new CameraRigModule(this.camera, this.renderer.domElement);
 
-        this.textures = new ProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
+        this.textures = new ProceduralTextures(Math.min(this.renderer.capabilities.getMaxAnisotropy(), QUALITY.maxAnisotropy));
         this.mats = new MaterialLibrary(this.textures.textures);
       }
 
       _buildWorld() {
         this.lighting = new LightingModule(this.scene);
         this.particles = new SnowAndParticlesModule(this.scene, this.textures.textures);
+
+        // Share ONE global StaticBatcher across plaza, cottages, paddock, bridge & trestle (~9 static calls total!)
+        const worldBatcher = new StaticBatcher();
+
         this.townSquare = new TownSquareBuilder(this.scene, this.mats, this.textures.textures);
-        this.townSquare.build();
+        this.townSquare.build(worldBatcher);
 
         this.village = new VillageBuildingsBuilder(this.scene, this.mats);
-        this.village.build();
+        this.village.build(worldBatcher);
 
         this.paddock = new ReindeerPaddockModule(this.scene, this.mats, this.textures.textures, this.particles);
-        this.paddock.build();
+        this.paddock.build(worldBatcher);
 
         this.train = new SnowyTrainController(this.scene, this.mats, this.textures.textures, this.particles);
-        this.train.build();
+        this.train.build(worldBatcher);
 
-        // Build terrain, pond, mountains & instanced pines avoiding all cottages, paddock & train tracks!
+        const staticWorldGroup = new THREE.Group();
+        staticWorldGroup.name = 'BatchedWorldStatic';
+        worldBatcher.buildInto(staticWorldGroup);
+        this.scene.add(staticWorldGroup);
+
+        // Build terrain, pond, mountains, instanced pines & baked soft blob shadows!
         const allObstacles = [
           ...this.village.obstacles,
           ...this.paddock.obstacles,
@@ -5680,6 +5975,7 @@
         ];
         this.environment = new EnvironmentBuilder(this.scene, this.mats, this.textures.textures);
         this.environment.build(allObstacles);
+        this.environment.buildBlobShadows(this.village.obstacles, this.paddock.obstacles);
 
         // Wire cottage chimneys into the shared pooled smoke/steam emitter
         this.particles.setChimneyTips(this.village.chimneyTips);
@@ -5699,19 +5995,58 @@
       }
 
       _handleResize() {
-        const w = Math.max(320, Math.round(this.stage.clientWidth));
-        const h = Math.max(180, Math.round(this.stage.clientHeight));
+        const stageW = Math.max(320, Math.round(this.stage.clientWidth));
+        const stageH = Math.max(180, Math.round(this.stage.clientHeight));
+        const capW = Math.min(stageW, QUALITY.maxWidth);
+        const capH = Math.min(stageH, QUALITY.maxHeight);
+        const w = Math.max(640, Math.round(capW * this.adaptiveScale));
+        const h = Math.max(360, Math.round(capH * this.adaptiveScale));
+
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, CONFIG.maxPixelRatio));
         this.renderer.setSize(w, h, false);
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
 
-        // Keep point-sprite sizes consistent across 720p, 1080p, and 4K displays
+        // Keep point-sprite sizes consistent across adaptive resolutions
         const scale = h / 1080;
         this.environment.setViewportScale(scale);
         this.townSquare.setViewportScale(scale);
         this.particles.setViewportScale(scale);
         this.santa.setViewportScale(scale);
+      }
+
+      _stepAdaptiveWatchdog(rawDt) {
+        if (rawDt <= 0 || rawDt > 1.5) return;
+        this.wallElapsed += rawDt;
+        if (this.wallElapsed < 2.0) return; // Skip startup warmup
+        this.watchdogFrames++;
+        this.watchdogElapsed += rawDt;
+        if (this.watchdogElapsed < 2.0) return;
+
+        const fps = this.watchdogFrames / this.watchdogElapsed;
+        this.watchdogFrames = 0;
+        this.watchdogElapsed = 0;
+
+        if (fps < 28 && this.watchdogSteps < 4) {
+          this.watchdogSteps++;
+          // First drop dynamic shadow map if active and recompile shaders without 9-tap PCF!
+          if (this.renderer.shadowMap.enabled) {
+            this.renderer.shadowMap.enabled = false;
+            if (this.environment.blobShadowGroup) this.environment.blobShadowGroup.visible = true;
+            const seen = new Set();
+            this.scene.traverse((obj) => {
+              if (obj.material && !seen.has(obj.material)) {
+                seen.add(obj.material);
+                obj.material.needsUpdate = true;
+              }
+            });
+          }
+          // Step backing buffer scale cleanly down to protect >= 30 FPS smoothness
+          const scaleLadder = [0.85, 0.72, 0.62, 0.54];
+          this.adaptiveScale = Math.min(this.adaptiveScale, scaleLadder[this.watchdogSteps - 1]);
+          this.particles.setSnowDensity(Math.max(0.4, 1 - this.watchdogSteps * 0.16));
+          this._handleResize();
+        }
       }
 
       _bindEvents() {
@@ -5762,14 +6097,19 @@
         this.simElapsed += dt;
 
         this.verifier.recordFrame(rawDt);
+        this._stepAdaptiveWatchdog(rawDt);
         this.stepSimulation(dt, this.simElapsed);
         this.renderer.render(this.scene, this.camera);
 
-        if (this.verifier.visible) {
+        if (this.verifier.visible || QUALITY.showStats) {
           this.overlayRefreshAcc += dt;
-          if (this.overlayRefreshAcc >= 0.35) {
+          if (this.overlayRefreshAcc >= 0.4) {
             this.overlayRefreshAcc = 0;
-            this.verifier.renderOverlay();
+            if (this.verifier.visible) this.verifier.renderOverlay();
+            if (QUALITY.showStats && this.fpsPill) {
+              const p = this.verifier.getPerformanceSnapshot();
+              this.fpsPill.textContent = `${p.avgFps} FPS · ${p.drawCalls} draws · ${p.width}×${p.height} (${QUALITY.tier})`;
+            }
           }
         }
       }
