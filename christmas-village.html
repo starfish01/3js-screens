@@ -459,6 +459,8 @@
         this.textures.lightPool = this._createLightPoolTexture();
         this.textures.blobShadow = this._createBlobShadowTexture();
         this.textures.musicNote = this._createMusicNoteTexture();
+        this.textures.candyCane = this._createCandyCaneTexture();
+        this.textures.cocoaSign = this._createCocoaSignTexture();
       }
 
       _createCobblePlazaTexture() {
@@ -873,6 +875,97 @@
         return this._finalize(c, { clampEdge: true });
       }
 
+      _createCandyCaneTexture() {
+        // Bold seamless diagonal spiral candy-cane stripes (tileable on vertical beams & curved hooks!)
+        const c = this._makeCanvas(128, 128);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff6f0';
+        ctx.fillRect(0, 0, 128, 128);
+
+        // Seamless diagonal crimson peppermint bands (slope 1:1 tiles seamlessly at 128x128)
+        ctx.strokeStyle = '#c81c28';
+        ctx.lineWidth = 22;
+        for (let offset = -128; offset <= 256; offset += 64) {
+          ctx.beginPath();
+          ctx.moveTo(offset, 0);
+          ctx.lineTo(offset + 128, 128);
+          ctx.stroke();
+        }
+        // Thin festive green accent pinstripe alongside red band
+        ctx.strokeStyle = '#1f7a44';
+        ctx.lineWidth = 4;
+        for (let offset = -128; offset <= 256; offset += 64) {
+          ctx.beginPath();
+          ctx.moveTo(offset + 15, 0);
+          ctx.lineTo(offset + 143, 128);
+          ctx.stroke();
+        }
+        return this._finalize(c, { repeatX: 1, repeatY: 3 });
+      }
+
+      _createCocoaSignTexture() {
+        const c = this._makeCanvas(256, 128);
+        const ctx = c.getContext('2d');
+
+        // Rich festive evergreen & warm gold backlit board
+        const bg = ctx.createLinearGradient(0, 0, 0, 128);
+        bg.addColorStop(0, '#1c4d34');
+        bg.addColorStop(1, '#123322');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 256, 128);
+
+        // Candy-red & gold double holiday border
+        ctx.strokeStyle = '#d42632';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(6, 6, 244, 116);
+        ctx.strokeStyle = '#ffd66e';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(14, 14, 228, 100);
+
+        // Corner holly berry dots
+        ctx.fillStyle = '#ff3b48';
+        for (const [bx, by] of [[24, 24], [232, 24], [24, 104], [232, 104]]) {
+          ctx.beginPath();
+          ctx.arc(bx, by, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Cute steaming cocoa mug icon on left
+        ctx.fillStyle = '#e0313d';
+        ctx.beginPath();
+        ctx.roundRect(28, 52, 34, 34, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#fff5e0';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(62, 68, 8, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fff8ee';
+        ctx.beginPath();
+        ctx.ellipse(45, 52, 15, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Little steam curls
+        ctx.strokeStyle = '#ffe59c';
+        ctx.lineWidth = 2.5;
+        for (const sx of [38, 46, 54]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, 42);
+          ctx.quadraticCurveTo(sx - 4, 34, sx + 2, 26);
+          ctx.stroke();
+        }
+
+        // Crisp high-contrast holiday lettering readable on 65" TV!
+        ctx.fillStyle = '#fff4d2';
+        ctx.font = 'bold 31px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HOT', 156, 46);
+        ctx.fillStyle = '#ffd56a';
+        ctx.font = 'bold 34px Georgia, serif';
+        ctx.fillText('COCOA', 156, 82);
+        return this._finalize(c, { clampEdge: true });
+      }
+
       _createSoftCircleTexture() {
         const c = this._makeCanvas(128, 128);
         const ctx = c.getContext('2d');
@@ -993,6 +1086,14 @@
             map: tex.bakeryAwning,
             roughness: 0.78,
             metalness: 0.02
+          }),
+          candyCane: makeLitMaterial({
+            map: tex.candyCane,
+            roughness: 0.36,
+            metalness: 0.08
+          }),
+          cocoaSign: new THREE.MeshBasicMaterial({
+            map: tex.cocoaSign
           }),
           clockFace: new THREE.MeshBasicMaterial({
             map: tex.clockFace,
@@ -3203,6 +3304,376 @@
     }
 
     /* =========================================================================
+       11B. CHRISTMAS HOT CHOCOLATE STAND (CANDY-CANE BEAMS, COCOA SIGN & VENDOR)
+       ========================================================================= */
+    class HotChocolateStandModule {
+      constructor(scene, mats, tex, smokeSystem) {
+        this.scene = scene;
+        this.mats = mats;
+        this.tex = tex;
+        this.smokeSystem = smokeSystem;
+        this.group = new THREE.Group();
+        this.group.name = 'HotChocolateStand';
+        scene.add(this.group);
+
+        this.position = new THREE.Vector3(13.0, 0, 2.5);
+        this.yaw = -0.92; // faces West-Southwest cleanly toward Town Square & 65" TV camera!
+        this.obstacles = [];
+        this.kettleSteamPos = new THREE.Vector3();
+        this.steamTimer = 0;
+        this.servingTimer = 0;
+        this.vendorGroup = null;
+        this.vendorRightArm = null;
+        this.serveSpot = new THREE.Vector3();
+        this.queueSpot = new THREE.Vector3();
+        this.counterFocus = new THREE.Vector3();
+        this.sipSpots = [];
+        this.sipLookCenter = new THREE.Vector3(11.1, 0, 4.4);
+      }
+
+      build(sharedBatcher) {
+        const batcher = sharedBatcher || new StaticBatcher();
+        const sx = this.position.x;
+        const sz = this.position.z;
+        const sy = getTerrainHeight(sx, sz);
+
+        const stand = new THREE.Group();
+        stand.position.set(sx, sy, sz);
+        stand.rotation.y = this.yaw;
+
+        // Register stand & standing barrel table obstacles for elf & pine clearance
+        this.obstacles.push({ id: 'hot_chocolate_stand', x: sx, z: sz, r: 2.0 });
+        this.obstacles.push({ id: 'cocoa_bistro_table', x: 11.1, z: 4.5, r: 0.72 });
+
+        const w = 2.75, d = 1.85, counterH = 1.02, postH = 2.62;
+
+        // 1. Stone / timber frost-proof base plinth
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.34, d + 0.22), this.mats.m.stone);
+        plinth.position.y = 0.05;
+        plinth.receiveShadow = QUALITY.shadows;
+        stand.add(plinth);
+
+        // 2. Cozy lower booth counter & side/back warm gingerbread-timber walls
+        const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, counterH, 0.16), this.mats.m.timberWarm);
+        frontPanel.position.set(0, 0.18 + counterH * 0.5, d * 0.5 - 0.12);
+        frontPanel.castShadow = QUALITY.shadows;
+        stand.add(frontPanel);
+
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, postH - 0.1, 0.16), this.mats.m.timberDark);
+        backWall.position.set(0, 0.18 + (postH - 0.1) * 0.5, -d * 0.5 + 0.1);
+        backWall.castShadow = QUALITY.shadows;
+        stand.add(backWall);
+
+        // Warm glowing golden interior shelf panel on back wall so the booth radiates cozy warmth!
+        const warmBack = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.55, 1.35), this.mats.m.windowGlow);
+        warmBack.position.set(0, 1.55, -d * 0.5 + 0.2);
+        stand.add(warmBack);
+
+        for (const side of [-1, 1]) {
+          const sideLower = new THREE.Mesh(new THREE.BoxGeometry(0.16, counterH, d - 0.18), this.mats.m.timberWarm);
+          sideLower.position.set(side * (w * 0.5 - 0.12), 0.18 + counterH * 0.5, 0);
+          stand.add(sideLower);
+        }
+
+        // Festive red-and-gold trimmed counter top ledge
+        const counterTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.12, 0.56), this.mats.m.redAccent);
+        counterTop.position.set(0, 0.18 + counterH + 0.04, d * 0.5 - 0.02);
+        stand.add(counterTop);
+
+        const counterTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.26, 0.05, 0.58), this.mats.m.goldTrim);
+        counterTrim.position.set(0, 0.18 + counterH - 0.02, d * 0.5 - 0.02);
+        stand.add(counterTrim);
+
+        // Festive Holly Wreath & Crimson Bow centered on the front counter panel!
+        const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 6, 14), this.mats.m.evergreen);
+        wreath.position.set(0, 0.72, d * 0.5 - 0.01);
+        stand.add(wreath);
+        const bow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.09), this.mats.m.redAccent);
+        bow.position.set(0, 0.42, d * 0.5 + 0.02);
+        stand.add(bow);
+
+        // 3. FOUR TALL SPIRAL CANDY-CANE CORNER WALL BEAMS + CURVED HOOK TOPS + ARCH BRACES!
+        const caneRadius = 0.145;
+        for (const sxSign of [-1, 1]) {
+          for (const szSign of [-1, 1]) {
+            const cx = sxSign * (w * 0.5 - 0.06);
+            const cz = szSign * (d * 0.5 - 0.08);
+
+            // Tall candy-cane vertical corner wall beam!
+            const beam = new THREE.Mesh(
+              new THREE.CylinderGeometry(caneRadius, caneRadius, postH, 10),
+              this.mats.m.candyCane
+            );
+            beam.position.set(cx, 0.18 + postH * 0.5, cz);
+            beam.castShadow = QUALITY.shadows;
+            stand.add(beam);
+
+            // Decorative curved candy-cane hook curling outward above each front post!
+            if (szSign > 0) {
+              const hook = new THREE.Mesh(
+                new THREE.TorusGeometry(0.24, caneRadius * 0.88, 7, 12, Math.PI),
+                this.mats.m.candyCane
+              );
+              hook.position.set(cx + sxSign * 0.24, 0.18 + postH, cz);
+              stand.add(hook);
+              const tipCap = new THREE.Mesh(
+                new THREE.SphereGeometry(caneRadius * 0.88, 7, 6),
+                this.mats.m.snowCap
+              );
+              tipCap.position.set(cx + sxSign * 0.48, 0.18 + postH, cz);
+              stand.add(tipCap);
+            }
+          }
+        }
+
+        // Front horizontal candy-cane crossbeam & angled candy-cane corner braces!
+        const topCaneBeam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.11, w + 0.1, 8),
+          this.mats.m.candyCane
+        );
+        topCaneBeam.rotation.z = Math.PI / 2;
+        topCaneBeam.position.set(0, 0.18 + postH - 0.12, d * 0.5 - 0.08);
+        stand.add(topCaneBeam);
+
+        for (const side of [-1, 1]) {
+          const brace = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.085, 0.085, 0.82, 8),
+            this.mats.m.candyCane
+          );
+          brace.position.set(side * (w * 0.5 - 0.34), 0.18 + postH - 0.42, d * 0.5 - 0.08);
+          brace.rotation.z = side * 0.78;
+          stand.add(brace);
+        }
+
+        // 4. Steep Festive Snow-Laden Gabled Roof + Red/Cream Striped Awning Flap!
+        const eaveY = 0.18 + postH;
+        const roofH = 1.45;
+        const halfSpan = w * 0.5 + 0.42;
+        const slopeLen = Math.hypot(halfSpan, roofH);
+        const slopeAngle = Math.atan2(roofH, halfSpan);
+
+        const gableShape = new THREE.Shape();
+        gableShape.moveTo(-w * 0.5, 0);
+        gableShape.lineTo(w * 0.5, 0);
+        gableShape.lineTo(0, roofH - 0.08);
+        gableShape.closePath();
+        const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: d, bevelEnabled: false });
+        gableGeo.translate(0, 0, -d * 0.5);
+        const gable = new THREE.Mesh(gableGeo, this.mats.m.redAccent);
+        gable.position.y = eaveY;
+        stand.add(gable);
+
+        for (const side of [-1, 1]) {
+          const slab = new THREE.Mesh(
+            new THREE.BoxGeometry(slopeLen + 0.12, 0.2, d + 0.92),
+            this.mats.m.snowRoof
+          );
+          slab.position.set(side * (halfSpan * 0.5), eaveY + roofH * 0.5, 0.06);
+          slab.rotation.z = -side * slopeAngle;
+          slab.castShadow = QUALITY.shadows;
+          stand.add(slab);
+        }
+
+        // Festive striped front canopy awning over the counter!
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.1, 0.85), this.mats.m.bakeryAwning);
+        awning.position.set(0, eaveY - 0.04, d * 0.5 + 0.32);
+        awning.rotation.x = 0.38;
+        stand.add(awning);
+
+        // Evergreen holiday garland draped along front eave!
+        const garland = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, w + 0.2, 6), this.mats.m.evergreen);
+        garland.rotation.z = Math.PI / 2;
+        garland.position.set(0, eaveY - 0.26, d * 0.5 + 0.08);
+        stand.add(garland);
+
+        // 5. Backlit "HOT COCOA" Festive Holiday Signboard cleanly mounted out front above awning + Giant Cocoa Mug Topper!
+        const signFrame = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.84, 0.12), this.mats.m.goldTrim);
+        signFrame.position.set(0, eaveY + 0.44, d * 0.5 + 0.42);
+        stand.add(signFrame);
+        const signFace = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 0.74), this.mats.m.cocoaSign);
+        signFace.position.set(0, eaveY + 0.44, d * 0.5 + 0.49);
+        stand.add(signFace);
+
+        // Giant festive red cocoa mug sculpture topped with fluffy whipped cream on roof peak!
+        const roofMug = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.52, 10), this.mats.m.redAccent);
+        roofMug.position.set(0, eaveY + roofH + 0.26, 0.08);
+        stand.add(roofMug);
+        const roofMugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.05, 6, 10), this.mats.m.goldTrim);
+        roofMugHandle.position.set(0.32, eaveY + roofH + 0.26, 0.08);
+        stand.add(roofMugHandle);
+        const roofCream = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), this.mats.m.snowCap);
+        roofCream.scale.set(1, 0.62, 1);
+        roofCream.position.set(0, eaveY + roofH + 0.54, 0.08);
+        stand.add(roofCream);
+
+        // 6. Countertop Copper Cocoa Kettle, Stacked Mugs, Marshmallow Jar & Warm Hanging Lantern!
+        const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.36, 8), this.mats.m.goldTrim);
+        kettle.position.set(-0.78, 0.18 + counterH + 0.28, d * 0.5 - 0.04);
+        stand.add(kettle);
+        const kettleLid = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 5), this.mats.m.goldTrim);
+        kettleLid.position.set(-0.78, 0.18 + counterH + 0.46, d * 0.5 - 0.04);
+        stand.add(kettleLid);
+
+        // Tiny counter red cocoa mugs & white marshmallow jar
+        for (const [mx, mz] of [[0.72, 0.02], [0.94, -0.06]]) {
+          const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.12, 7), this.mats.m.redAccent);
+          mug.position.set(mx, 0.18 + counterH + 0.16, d * 0.5 + mz);
+          stand.add(mug);
+        }
+        const marshJar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.18, 7), this.mats.m.snowCap);
+        marshJar.position.set(0.52, 0.18 + counterH + 0.19, d * 0.5 - 0.08);
+        stand.add(marshJar);
+
+        // Hanging warm booth lantern
+        const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.24, 6), this.mats.m.lanternGlass);
+        lantern.position.set(0.86, eaveY - 0.42, d * 0.5 + 0.14);
+        stand.add(lantern);
+
+        // Compute world anchors for kettle steam, lantern glow, ground light pool & customer spots!
+        stand.updateMatrixWorld(true);
+        this.kettleSteamPos.set(-0.78, 0.18 + counterH + 0.56, d * 0.5 - 0.04).applyMatrix4(stand.matrixWorld);
+        const lanternWorld = new THREE.Vector3(0.86, eaveY - 0.42, d * 0.5 + 0.14).applyMatrix4(stand.matrixWorld);
+        const poolWorld = new THREE.Vector3(0, 0, d * 0.5 + 1.25).applyMatrix4(stand.matrixWorld);
+
+        this.counterFocus.set(0, 1.0, 0).applyMatrix4(stand.matrixWorld);
+        this.serveSpot.set(0, 0, d * 0.5 + 0.95).applyMatrix4(stand.matrixWorld);
+        this.queueSpot.set(-0.65, 0, d * 0.5 + 1.95).applyMatrix4(stand.matrixWorld);
+        this.serveSpot.y = getTerrainHeight(this.serveSpot.x, this.serveSpot.z);
+        this.queueSpot.y = getTerrainHeight(this.queueSpot.x, this.queueSpot.z);
+
+        // Cozy standing spots around the stand & snow-dusted bistro barrel table for sipping elves!
+        this.sipSpots = [
+          new THREE.Vector3(10.35, 0, 3.85),
+          new THREE.Vector3(11.15, 0, 5.45),
+          new THREE.Vector3(12.05, 0, 4.35)
+        ];
+
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.tex.softCircle,
+          color: 0xffc864,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        }));
+        halo.position.copy(lanternWorld);
+        halo.scale.set(2.3, 2.3, 1);
+        this.group.add(halo);
+
+        // Warm golden ground pool decal in front of the cocoa stand (batched into worldBatcher!)
+        const poolGeo = new THREE.PlaneGeometry(5.6, 5.6);
+        poolGeo.rotateX(-Math.PI / 2);
+        const poolM4 = new THREE.Matrix4().makeTranslation(poolWorld.x, Math.max(getTerrainHeight(poolWorld.x, poolWorld.z), 0) + 0.07, poolWorld.z);
+        batcher.add(poolGeo, this.mats.m.lightPool, poolM4, false, false);
+        poolGeo.dispose();
+
+        // Cozy wooden standing bistro barrel table beside the stand for elves to stand around drinking cocoa!
+        const tbl = new THREE.Group();
+        const tx = 11.1, tz = 4.5;
+        tbl.position.set(tx, getTerrainHeight(tx, tz), tz);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.88, 8), this.mats.m.timberDark);
+        barrel.position.y = 0.44;
+        tbl.add(barrel);
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 5, 10), this.mats.m.goldTrim);
+        hoop.rotation.x = Math.PI / 2;
+        hoop.position.y = 0.44;
+        tbl.add(hoop);
+        const top = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.54, 0.09, 10), this.mats.m.redAccent);
+        top.position.y = 0.9;
+        tbl.add(top);
+        const topTrim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.035, 5, 12), this.mats.m.snowCap);
+        topTrim.rotation.x = Math.PI / 2;
+        topTrim.position.y = 0.94;
+        tbl.add(topTrim);
+        batcher.addMeshTree(tbl);
+
+        // Warm mini fairy bulbs draped along front eave (1 lightweight Points draw call!)
+        const bulbCount = 7;
+        const bPos = new Float32Array(bulbCount * 3);
+        const tmpV = new THREE.Vector3();
+        for (let i = 0; i < bulbCount; i++) {
+          const lx = lerp(-w * 0.46, w * 0.46, i / (bulbCount - 1));
+          tmpV.set(lx, eaveY - 0.32, d * 0.5 + 0.14).applyMatrix4(stand.matrixWorld);
+          bPos[i * 3] = tmpV.x;
+          bPos[i * 3 + 1] = tmpV.y;
+          bPos[i * 3 + 2] = tmpV.z;
+        }
+        const bGeo = new THREE.BufferGeometry();
+        bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+        this.group.add(new THREE.Points(bGeo, new THREE.PointsMaterial({
+          map: this.tex.softCircle,
+          color: 0xffdd78,
+          size: 0.52,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })));
+
+        batcher.addMeshTree(stand);
+        if (!sharedBatcher) batcher.buildInto(this.group);
+
+        // 7. Friendly Dedicated Cocoa Vendor Elf standing on a step behind the counter (2 merged draw calls!)
+        const vendorPos = new THREE.Vector3(0, 0.54, -0.05).applyMatrix4(stand.matrixWorld);
+        this.vendorGroup = new THREE.Group();
+        this.vendorGroup.position.copy(vendorPos);
+        this.vendorGroup.rotation.y = this.yaw;
+
+        const vendorBody = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.ConeGeometry(0.24, 0.56, 8), color: 0x1e7a48, pos: [0, 0.62, 0] },
+            { geo: new THREE.BoxGeometry(0.26, 0.36, 0.12), color: 0xc92632, pos: [0, 0.58, 0.14] }, // red barista apron
+            { geo: new THREE.TorusGeometry(0.15, 0.045, 5, 10), color: 0xf4f7ff, pos: [0, 0.88, 0], rot: [Math.PI / 2, 0, 0] },
+            { geo: new THREE.SphereGeometry(0.17, 8, 6), color: 0xf7cbb2, pos: [0, 1.05, 0] },
+            { geo: new THREE.ConeGeometry(0.18, 0.42, 8), color: 0xc92632, pos: [0, 1.33, -0.02], rot: [-0.16, 0, 0] },
+            { geo: new THREE.SphereGeometry(0.055, 5, 5), color: 0xf4f7ff, pos: [0, 1.54, -0.06] },
+            { geo: new THREE.CylinderGeometry(0.05, 0.045, 0.32, 6), color: 0x1e7a48, pos: [-0.22, 0.68, 0.04], rot: [-0.6, 0, 0.18] }
+          ]),
+          this.mats.m.vertexColor
+        );
+        this.vendorGroup.add(vendorBody);
+
+        this.vendorRightArm = new THREE.Group();
+        this.vendorRightArm.position.set(0.22, 0.82, 0.04);
+        const armMesh = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 6), color: 0x1e7a48, pos: [0, -0.15, 0] },
+            { geo: new THREE.SphereGeometry(0.055, 6, 5), color: 0xf4f7ff, pos: [0, -0.33, 0] }
+          ]),
+          this.mats.m.vertexColor
+        );
+        this.vendorRightArm.add(armMesh);
+        this.vendorGroup.add(this.vendorRightArm);
+        this.group.add(this.vendorGroup);
+      }
+
+      triggerServing(duration = 2.8) {
+        this.servingTimer = Math.max(this.servingTimer, duration);
+      }
+
+      update(dt, elapsed) {
+        // Gentle wispy hot-chocolate steam rising from the copper kettle!
+        if (this.smokeSystem) {
+          this.steamTimer += dt;
+          if (this.steamTimer >= 0.85) {
+            this.steamTimer -= 0.85;
+            this.smokeSystem.spawnPuff(this.kettleSteamPos, false);
+          }
+        }
+        if (this.servingTimer > 0) {
+          this.servingTimer = Math.max(0, this.servingTimer - dt);
+        }
+        if (this.vendorGroup && this.vendorRightArm) {
+          const busy = this.servingTimer > 0;
+          this.vendorGroup.position.y = getTerrainHeight(this.position.x, this.position.z) + 0.54 + Math.abs(Math.sin(elapsed * (busy ? 5.5 : 2.2))) * (busy ? 0.06 : 0.015);
+          const targetArmX = busy ? (-1.85 + Math.sin(elapsed * 9.5) * 0.45) : (-0.55 + Math.sin(elapsed * 2.1) * 0.12);
+          this.vendorRightArm.rotation.x = lerp(this.vendorRightArm.rotation.x, targetArmX, clamp(dt * 10, 0, 1));
+          this.vendorRightArm.rotation.z = busy ? (-0.28 + Math.sin(elapsed * 9.5) * 0.25) : -0.15;
+        }
+      }
+    }
+
+    /* =========================================================================
        12. SNOWY STEAM TRAIN, WOODEN TRESTLE & 3-ARCH STONE BRIDGE OVER POND
        ========================================================================= */
     class SnowyTrainController {
@@ -4594,6 +5065,20 @@
         this.rightArm.add(carrotProp);
         this.props.carrot = carrotProp;
 
+        // 8. Festive Steaming Hot Chocolate Mug with Whipped Cream Prop!
+        const cocoaMug = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.CylinderGeometry(0.085, 0.072, 0.16, 8), color: 0xd12632, pos: [0, 0, 0] },
+            { geo: new THREE.TorusGeometry(0.05, 0.016, 5, 8), color: 0xf2c14e, pos: [0.085, 0, 0] },
+            { geo: new THREE.SphereGeometry(0.08, 7, 5), color: 0xfff8ee, pos: [0, 0.085, 0], scale: [1, 0.65, 1] }
+          ]),
+          mats.m.vertexColor
+        );
+        cocoaMug.position.set(0, -0.36, 0.09);
+        cocoaMug.visible = false;
+        this.rightArm.add(cocoaMug);
+        this.props.cocoaMug = cocoaMug;
+
         // Slightly scaled up (~1.18m) for crisp silhouette readability on a 65-inch TV
         this.root.scale.setScalar(1.06);
       }
@@ -4774,6 +5259,18 @@
             headPitch = -0.45;
             rArmX = -2.2;
             rArmZ = -0.3 + Math.sin(t * 6.0) * 0.22;
+            break;
+          }
+          case 'sip_cocoa': {
+            // Cozy standing chat & periodic warm sips of hot chocolate!
+            const sipCycle = Math.sin(t * 1.45 + this.id * 1.9);
+            const sipping = smoothstep(0.25, 0.85, sipCycle);
+            bodyY = Math.sin(t * 2.4 + this.id) * 0.018;
+            bodyRoll = Math.sin(t * 1.6 + this.id * 1.3) * 0.06;
+            headPitch = lerp(Math.sin(t * 3.1 + this.id) * 0.08, -0.22, sipping);
+            rArmX = lerp(-0.85, -1.95, sipping);
+            rArmZ = lerp(-0.14, 0.26, sipping);
+            lArmX = -0.25 + Math.sin(t * 2.2 + this.id) * 0.1;
             break;
           }
           default: {
@@ -5423,6 +5920,8 @@
             if (a.elf.moveToward(d.outsidePos, 2.5, dt)) {
               a.exited = true;
               this.ctx.village.setDoorOpen(a.doorId, false);
+              // Release door reservation as soon as elf steps outside so other vignettes never starve for doors!
+              if (d.inUseBy === this.type) d.inUseBy = null;
             } else {
               allOut = false;
             }
@@ -6026,6 +6525,144 @@
       }
     }
 
+    /* Vignette 8: Hot Chocolate Stand (2–3 Elves come buy hot cocoa, stand around sipping & chatting!) */
+    class HotChocolateVignette extends BaseVignette {
+      constructor(ctx) {
+        super('HotChocolate', ctx);
+        this.zone = 'cocoa_stand';
+        this.servingIdx = 0;
+        this.serveTimer = 0;
+        this.sipSteamAcc = 0;
+      }
+
+      tryStart() {
+        const doorChoices = ['tudor_lodge', 'train_station', 'cottage_north', 'clock_chapel', 'bakery_toyshop', 'cottage_west'];
+        const doors = doorChoices.filter((id) => {
+          const d = this.ctx.village.doorways.get(id);
+          return d && !d.inUseBy;
+        });
+        if (doors.length < 2) return false;
+        const count = doors.length >= 3 && this.ctx.availableElves() >= 3 ? 3 : 2;
+        const elves = this.ctx.acquireElves(count);
+        if (!elves) return false;
+
+        const stand = this.ctx.cocoaStand;
+        for (let i = 0; i < count; i++) {
+          this._claimDoor(doors[i]);
+          this.actors.push({
+            elf: elves[i],
+            doorId: doors[i],
+            sipSpot: stand.sipSpots[i % stand.sipSpots.length].clone(),
+            queuePos: i === 0 ? stand.serveSpot.clone() : stand.queueSpot.clone().add(new THREE.Vector3(-0.35 * (i - 1), 0, 0.55 * (i - 1))),
+            hasCocoa: false,
+            atSipSpot: false,
+            exited: false,
+            path: null,
+            pathIdx: 0
+          });
+        }
+        this.setState('SPAWN_EXIT');
+        return true;
+      }
+
+      update(dt) {
+        this.stateTime += dt;
+        this.totalTime += dt;
+        const stand = this.ctx.cocoaStand;
+
+        if (this.state === 'SPAWN_EXIT') {
+          if (this._runExitPhase(dt)) {
+            for (const a of this.actors) {
+              a.elf.animState = 'walk';
+              a.path = buildSafeWalkPath(a.elf.root.position, a.queuePos, this.ctx.navObstacles);
+              a.pathIdx = 0;
+            }
+            this.servingIdx = 0;
+            this.serveTimer = 0;
+            this.setState('WALK_AND_BUY');
+          }
+        } else if (this.state === 'WALK_AND_BUY') {
+          // Each elf walks up, buys a steaming hot cocoa from the vendor, then strolls to their cozy drinking spot!
+          for (let i = 0; i < this.actors.length; i++) {
+            const a = this.actors[i];
+            if (a.hasCocoa) {
+              if (!a.atSipSpot) {
+                if (stepElfPath(a, 2.35, dt)) {
+                  a.atSipSpot = true;
+                  a.elf.animState = 'sip_cocoa';
+                }
+              } else {
+                a.elf.facePoint(stand.sipLookCenter, dt);
+                a.elf.animState = 'sip_cocoa';
+              }
+            } else if (i === this.servingIdx) {
+              // Active buyer steps right to the serve counter!
+              const atCounter = a.elf.moveToward(stand.serveSpot, 2.65, dt);
+              if (atCounter) {
+                a.elf.facePoint(stand.counterFocus, dt);
+                a.elf.animState = 'wave';
+                stand.triggerServing(2.2);
+                this.serveTimer += dt;
+                if (this.serveTimer >= 1.35) {
+                  a.hasCocoa = true;
+                  a.elf.setProp('cocoaMug');
+                  a.elf.animState = 'walk';
+                  a.path = [a.sipSpot.clone()];
+                  a.pathIdx = 0;
+                  this.servingIdx++;
+                  this.serveTimer = 0;
+                }
+              } else {
+                a.elf.animState = 'walk';
+              }
+            } else {
+              // Waiting politely in line!
+              if (stepElfPath(a, 2.5, dt)) {
+                a.elf.facePoint(stand.counterFocus, dt);
+                a.elf.animState = 'idle';
+              }
+            }
+          }
+
+          if (this.actors.every((a) => a.hasCocoa && a.atSipSpot)) {
+            this.sipSteamAcc = 0;
+            this.setState('STAND_AND_DRINK');
+          }
+        } else if (this.state === 'STAND_AND_DRINK') {
+          for (const a of this.actors) {
+            a.elf.facePoint(stand.sipLookCenter, dt);
+            a.elf.animState = 'sip_cocoa';
+          }
+          // Gentle cozy steam puffs drifting up from the sipping elves' hot cocoa mugs!
+          this.sipSteamAcc += dt;
+          if (this.sipSteamAcc >= 1.15) {
+            this.sipSteamAcc -= 1.15;
+            const drinker = this.actors[Math.floor(Math.random() * this.actors.length)];
+            const mugPos = drinker.elf.root.position.clone().add(new THREE.Vector3(0, 1.05, 0));
+            this.ctx.particles.spawnPuff(mugPos, false);
+          }
+          if (this.stateTime >= 7.5) {
+            for (const a of this.actors) {
+              a.elf.setProp(null);
+              a.elf.animState = 'wave';
+            }
+            stand.triggerServing(1.8);
+            this.setState('WAVE_GOODBYE');
+          }
+        } else if (this.state === 'WAVE_GOODBYE') {
+          for (const a of this.actors) a.elf.facePoint(stand.counterFocus, dt);
+          if (this.stateTime >= 1.6) {
+            this._beginReturnHome();
+            this.setState('RETURN_HOME');
+          }
+        } else if (this.state === 'RETURN_HOME') {
+          if (this._runReturnHome(dt, 2.6)) {
+            this._releaseAll();
+          }
+        }
+      }
+    }
+
     /* Vignette 2: Feeding the Reindeer (1–2 Elves bring hay & bucket to Paddock!) */
     class FeedReindeerVignette extends BaseVignette {
       constructor(ctx) {
@@ -6339,13 +6976,14 @@
       }
     }
 
-    /* Elf Story Scheduler (FSM & Staggered Overlapping Vignette Manager — 7 Dynamic Stories!) */
+    /* Elf Story Scheduler (FSM & Staggered Overlapping Vignette Manager — 8 Dynamic Stories!) */
     class ElfStoryScheduler {
-      constructor(scene, mats, tex, village, townSquare, paddock, particles) {
+      constructor(scene, mats, tex, village, townSquare, paddock, cocoaStand, particles) {
         this.scene = scene;
         this.village = village;
         this.townSquare = townSquare;
         this.paddock = paddock;
+        this.cocoaStand = cocoaStand;
         this.particles = particles;
 
         this.snowballs = new SnowballPool(scene, mats, particles);
@@ -6353,7 +6991,7 @@
         this.snowMonster = new PooledSnowMonster(scene, mats, particles);
         this.runawayReindeer = new PooledRunawayReindeer(scene, mats, particles);
         this.musicNotes = new MusicNoteParticles(scene, tex);
-        this.navObstacles = [...village.obstacles, ...paddock.obstacles];
+        this.navObstacles = [...village.obstacles, ...paddock.obstacles, ...cocoaStand.obstacles];
 
         // Pre-allocate fixed reusable pool of 10 elves (zero runtime allocation/GC!)
         const palettes = [
@@ -6377,6 +7015,7 @@
 
         // Ordered so headline vignettes showcase quickly and rotate smoothly with all classic stories!
         this.vignetteFactories = [
+          { type: 'HotChocolate', ctor: HotChocolateVignette, zone: 'cocoa_stand', usesPaddock: false },
           { type: 'SnowballFight', ctor: SnowballFightVignette, zone: 'plaza_center', usesPaddock: false },
           { type: 'RunawayReindeer', ctor: RunawayReindeerVignette, zone: 'chase', usesPaddock: true },
           { type: 'BuildSnowman', ctor: BuildSnowmanVignette, zone: 'meadow', usesPaddock: false },
@@ -6390,6 +7029,7 @@
         this.activeVignettes = [];
         this.cooldowns = new Map();
         this.completedCounts = {
+          HotChocolate: 0,
           SnowballFight: 0,
           SnowMonsterChase: 0,
           CarolSingers: 0,
@@ -6476,14 +7116,16 @@
           }
         }
 
-        // Staggered overlapping launch: keep 2–3 distinct non-clashing vignettes active!
+        // Staggered overlapping launch: prioritize least-completed vignettes so ALL 8 stories rotate evenly!
         this.nextLaunchTimer -= dt;
         const targetConcurrent = 3;
         if (this.nextLaunchTimer <= 0 && this.activeVignettes.length < targetConcurrent) {
+          const candidates = this.vignetteFactories
+            .map((entry, idx) => ({ entry, idx, count: this.completedCounts[entry.type] || 0 }))
+            .sort((a, b) => a.count - b.count || ((a.idx - this.launchCursor + 8) % 8) - ((b.idx - this.launchCursor + 8) % 8));
+
           let launched = false;
-          for (let attempt = 0; attempt < this.vignetteFactories.length; attempt++) {
-            const idx = (this.launchCursor + attempt) % this.vignetteFactories.length;
-            const entry = this.vignetteFactories[idx];
+          for (const { entry, idx } of candidates) {
             const alreadyRunning = this.activeVignettes.some((a) => a.type === entry.type);
             const zoneConflict = entry.zone && this.activeVignettes.some((a) => a.zone === entry.zone);
             const paddockConflict = entry.usesPaddock && this.activeVignettes.some((a) => a.usesPaddock);
@@ -6498,7 +7140,7 @@
               break;
             }
           }
-          this.nextLaunchTimer = launched ? (2.8 + this.rng() * 2.6) : 1.2;
+          this.nextLaunchTimer = launched ? (2.6 + this.rng() * 2.4) : 1.0;
         }
 
         // Update pooled elves, Yeti, runaway reindeer, snowballs & carol music notes
@@ -6695,7 +7337,7 @@
         let totalSmokeSamples = 0;
 
         const dt = 1 / 30; // 30 FPS Chromecast step budget
-        const steps = 210 * 30; // 210 virtual seconds to verify all 7 vignettes & 4 Santa flybys!
+        const steps = 240 * 30; // 240 virtual seconds to verify all 8 vignettes & 5 Santa flybys!
         let simT = 0;
         const projVec = new THREE.Vector3();
 
@@ -6739,7 +7381,8 @@
           Math.abs(triggers[2] - 135.0) < 0.05;
 
         const doorActivationsTotal = [...app.village.doorways.values()].reduce((s, d) => s + d.activations, 0);
-        const allSevenVignettesRan =
+        const allEightVignettesRan =
+          elfSummary.completedCounts.HotChocolate >= 1 &&
           elfSummary.completedCounts.SnowballFight >= 1 &&
           elfSummary.completedCounts.SnowMonsterChase >= 1 &&
           elfSummary.completedCounts.CarolSingers >= 1 &&
@@ -6760,7 +7403,7 @@
             trainMovedSmoothly: Math.abs(app.train.progress - initTrainU) > 0.01,
             cameraDriftedSmoothly: maxCamDisplacement > 1.2,
             smokeAndSteamActive: totalSmokeSamples > 100,
-            allSevenVignettesCompleted: allSevenVignettesRan,
+            allEightVignettesCompleted: allEightVignettesRan,
             vignettesOverlappedNaturally: maxConcurrentVignettes >= 2 && maxConcurrentVignettes <= 3,
             doorsOpenedAndClosed: doorActivationsTotal >= 6,
             snowmanResetCleanly: elfSummary.snowmanResets >= 1,
@@ -6950,6 +7593,9 @@
         this.paddock = new ReindeerPaddockModule(this.scene, this.mats, this.textures.textures, this.particles);
         this.paddock.build(worldBatcher);
 
+        this.cocoaStand = new HotChocolateStandModule(this.scene, this.mats, this.textures.textures, this.particles);
+        this.cocoaStand.build(worldBatcher);
+
         this.train = new SnowyTrainController(this.scene, this.mats, this.textures.textures, this.particles);
         this.train.build(worldBatcher);
 
@@ -6962,11 +7608,12 @@
         const allObstacles = [
           ...this.village.obstacles,
           ...this.paddock.obstacles,
+          ...this.cocoaStand.obstacles,
           ...this.train.trackObstacles
         ];
         this.environment = new EnvironmentBuilder(this.scene, this.mats, this.textures.textures);
         this.environment.build(allObstacles);
-        this.environment.buildBlobShadows(this.village.obstacles, this.paddock.obstacles);
+        this.environment.buildBlobShadows(this.village.obstacles, [...this.paddock.obstacles, ...this.cocoaStand.obstacles]);
 
         // Wire cottage chimneys into the shared pooled smoke/steam emitter
         this.particles.setChimneyTips(this.village.chimneyTips);
@@ -6974,7 +7621,7 @@
         // Santa's 45-second flyby controller
         this.santa = new SantaFlybyController(this.scene, this.mats, this.textures.textures);
 
-        // Dynamic Elf Vignette Scheduler & Pooled Elf FSM (7 rotating stories!)
+        // Dynamic Elf Vignette Scheduler & Pooled Elf FSM (8 rotating stories!)
         this.elfScheduler = new ElfStoryScheduler(
           this.scene,
           this.mats,
@@ -6982,6 +7629,7 @@
           this.village,
           this.townSquare,
           this.paddock,
+          this.cocoaStand,
           this.particles
         );
       }
@@ -7071,6 +7719,7 @@
         this.townSquare.update(elapsed);
         this.village.update(dt, elapsed);
         this.paddock.update(dt, elapsed);
+        this.cocoaStand.update(dt, elapsed);
         this.train.update(dt);
         this.particles.update(dt, elapsed);
         this.santa.update(dt, elapsed);
