@@ -229,7 +229,7 @@
       shadowMapSize: 1024,
       santaIntervalSec: 45.0,
       santaFlightDurationSec: 11.5,
-      elfPoolSize: 8,
+      elfPoolSize: 10,
       snowParticleCount: 950,
       smokeParticleCount: 140,
       snowPuffCount: 36,
@@ -458,6 +458,7 @@
         this.textures.softCircle = this._createSoftCircleTexture();
         this.textures.lightPool = this._createLightPoolTexture();
         this.textures.blobShadow = this._createBlobShadowTexture();
+        this.textures.musicNote = this._createMusicNoteTexture();
       }
 
       _createCobblePlazaTexture() {
@@ -834,6 +835,41 @@
         g.addColorStop(1, 'rgba(12, 24, 52, 0.0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, 128, 128);
+        return this._finalize(c, { clampEdge: true });
+      }
+
+      _createMusicNoteTexture() {
+        const c = this._makeCanvas(128, 128);
+        const ctx = c.getContext('2d');
+        // Soft warm golden glow behind note so carolers read clearly across a living room!
+        const g = ctx.createRadialGradient(64, 66, 8, 64, 66, 58);
+        g.addColorStop(0, 'rgba(255, 224, 120, 0.75)');
+        g.addColorStop(0.55, 'rgba(255, 184, 72, 0.25)');
+        g.addColorStop(1, 'rgba(255, 184, 72, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+
+        // Crisp beamed eighth-notes silhouette (♫)
+        ctx.fillStyle = '#fff5c8';
+        ctx.strokeStyle = '#ffcb52';
+        ctx.lineWidth = 4;
+        // Two note heads
+        for (const [nx, ny] of [[38, 92], [82, 84]]) {
+          ctx.beginPath();
+          ctx.ellipse(nx, ny, 14, 10.5, -0.32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Stems & top beam
+        ctx.fillRect(48, 30, 7, 62);
+        ctx.fillRect(92, 22, 7, 62);
+        ctx.beginPath();
+        ctx.moveTo(48, 30);
+        ctx.lineTo(99, 20);
+        ctx.lineTo(99, 32);
+        ctx.lineTo(48, 42);
+        ctx.closePath();
+        ctx.fill();
         return this._finalize(c, { clampEdge: true });
       }
 
@@ -3114,6 +3150,16 @@
         this.feedingTimer = Math.max(this.feedingTimer, duration);
       }
 
+      setReindeerHidden(idx, hidden) {
+        if (this.reindeer[idx]) {
+          this.reindeer[idx].root.visible = !hidden;
+        }
+      }
+
+      getReindeerHomePos(idx = 0) {
+        return this.reindeer[idx] ? this.reindeer[idx].root.position.clone() : new THREE.Vector3(-13.1, 0, 4.5);
+      }
+
       update(dt, elapsed) {
         const isFeeding = this.feedingTimer > 0;
         if (isFeeding) {
@@ -4507,11 +4553,46 @@
         this.props.bucket = bucketProp;
 
         // 4. Held Snowball Prop
-        const sbProp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 6), mats.m.snowCap);
+        const sbProp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), mats.m.snowCap);
         sbProp.position.set(0, -0.36, 0.06);
         sbProp.visible = false;
         this.rightArm.add(sbProp);
         this.props.snowball = sbProp;
+
+        // 5. Open Caroling Songbook Prop (held out front with both hands!)
+        const bookProp = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.BoxGeometry(0.24, 0.24, 0.03), color: 0x9c1e28, pos: [-0.11, 0, 0.01], rot: [0.35, 0.38, 0] },
+            { geo: new THREE.BoxGeometry(0.24, 0.24, 0.03), color: 0x9c1e28, pos: [0.11, 0, 0.01], rot: [0.35, -0.38, 0] },
+            { geo: new THREE.BoxGeometry(0.21, 0.21, 0.025), color: 0xfff4d6, pos: [-0.1, 0.01, -0.01], rot: [0.35, 0.38, 0] },
+            { geo: new THREE.BoxGeometry(0.21, 0.21, 0.025), color: 0xfff4d6, pos: [0.1, 0.01, -0.01], rot: [0.35, -0.38, 0] }
+          ]),
+          mats.m.vertexColor
+        );
+        bookProp.position.set(0, 0.66, 0.34);
+        bookProp.visible = false;
+        this.bodyGroup.add(bookProp);
+        this.props.songbook = bookProp;
+
+        // 6. Glowing Caroling Brass Lantern Prop
+        const carolLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.18, 6), mats.m.lanternGlass);
+        carolLantern.position.set(0, -0.4, 0.05);
+        carolLantern.visible = false;
+        this.rightArm.add(carolLantern);
+        this.props.carolLantern = carolLantern;
+
+        // 7. Reindeer-Catcher Carrot & Red Lead Prop
+        const carrotProp = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.ConeGeometry(0.055, 0.34, 6), color: 0xf47b20, pos: [0, 0, 0.12], rot: [Math.PI / 2, 0, 0] },
+            { geo: new THREE.ConeGeometry(0.06, 0.14, 5), color: 0x268246, pos: [0, 0, -0.08], rot: [-Math.PI / 2, 0, 0] }
+          ]),
+          mats.m.vertexColor
+        );
+        carrotProp.position.set(0, -0.35, 0.08);
+        carrotProp.visible = false;
+        this.rightArm.add(carrotProp);
+        this.props.carrot = carrotProp;
 
         // Slightly scaled up (~1.18m) for crisp silhouette readability on a 65-inch TV
         this.root.scale.setScalar(1.06);
@@ -4571,11 +4652,12 @@
         // Reset defaults smoothly
         let bodyY = 0;
         let bodyPitch = 0;
+        let bodyRoll = 0;
         let headPitch = 0;
         let lLeg = 0, rLeg = 0;
         let lArmX = 0, rArmX = 0, lArmZ = 0.12, rArmZ = -0.12;
 
-        const carryingTwoHand = this.props.gift.visible || this.props.hay.visible;
+        const carryingTwoHand = this.props.gift.visible || this.props.hay.visible || this.props.songbook.visible;
 
         switch (this.animState) {
           case 'walk':
@@ -4593,6 +4675,67 @@
             }
             break;
           }
+          case 'panic_run': {
+            // Comedic frantic sprint with arms flailing high in the air!
+            const freq = 16.5;
+            lLeg = Math.sin(t * freq) * 0.85;
+            rLeg = -lLeg;
+            bodyY = Math.abs(Math.sin(t * freq)) * 0.16;
+            bodyPitch = 0.18;
+            bodyRoll = Math.sin(t * freq * 0.5) * 0.14;
+            lArmX = -2.55 + Math.sin(t * 15) * 0.35;
+            rArmX = -2.55 - Math.sin(t * 15) * 0.35;
+            lArmZ = 0.45 + Math.sin(t * 14) * 0.28;
+            rArmZ = -0.45 - Math.sin(t * 14) * 0.28;
+            break;
+          }
+          case 'lunge': {
+            // Reindeer chaser reaching out forward while sprinting!
+            const freq = 14.5;
+            lLeg = Math.sin(t * freq) * 0.78;
+            rLeg = -lLeg;
+            bodyY = Math.abs(Math.sin(t * freq)) * 0.12;
+            bodyPitch = 0.28;
+            rArmX = -1.65 + Math.sin(t * 9) * 0.25;
+            lArmX = -1.15 - Math.sin(t * 9) * 0.35;
+            break;
+          }
+          case 'sing': {
+            // Joyful Christmas caroling sway & rhythmic bob with songbook/lantern!
+            bodyRoll = Math.sin(t * 3.2 + this.id * 0.9) * 0.13;
+            bodyY = Math.abs(Math.sin(t * 3.2 + this.id * 0.9)) * 0.045;
+            headPitch = -0.14 + Math.sin(t * 6.4 + this.id) * 0.1;
+            if (this.props.carolLantern.visible) {
+              rArmX = -1.35 + Math.sin(t * 3.2) * 0.12;
+              lArmX = -0.85;
+            } else {
+              lArmX = -1.15 + Math.sin(t * 3.2 + this.id * 0.6) * 0.12;
+              rArmX = -1.15 + Math.sin(t * 3.2 + this.id * 0.6) * 0.12;
+              lArmZ = -0.22;
+              rArmZ = 0.22;
+            }
+            break;
+          }
+          case 'duck': {
+            bodyY = -0.28;
+            bodyPitch = 0.62;
+            lArmX = -2.1;
+            rArmX = -2.1;
+            lArmZ = -0.2;
+            rArmZ = 0.2;
+            break;
+          }
+          case 'bonked': {
+            // Hit by a snowball: surprised recoil hop & arm flail!
+            bodyY = Math.abs(Math.sin(t * 11)) * 0.22;
+            bodyPitch = -0.26;
+            bodyRoll = Math.sin(t * 18) * 0.24;
+            lArmX = -2.2;
+            rArmX = -2.2;
+            lArmZ = 0.55;
+            rArmZ = -0.55;
+            break;
+          }
           case 'crouch': {
             bodyY = -0.18;
             bodyPitch = 0.42;
@@ -4601,9 +4744,9 @@
             break;
           }
           case 'throw': {
-            bodyPitch = -0.08 + Math.sin(t * 11) * 0.14;
-            rArmX = -2.1 + Math.sin(t * 11) * 1.1;
-            lArmX = -0.4;
+            bodyPitch = -0.1 + Math.sin(t * 15) * 0.24;
+            rArmX = -2.35 + Math.sin(t * 15) * 1.35;
+            lArmX = -0.55;
             break;
           }
           case 'toss': {
@@ -4644,6 +4787,7 @@
         const k = clamp(dt * 14, 0, 1);
         this.bodyGroup.position.y = lerp(this.bodyGroup.position.y, bodyY, k);
         this.bodyGroup.rotation.x = lerp(this.bodyGroup.rotation.x, bodyPitch, k);
+        this.bodyGroup.rotation.z = lerp(this.bodyGroup.rotation.z, bodyRoll, k);
         this.headGroup.rotation.x = lerp(this.headGroup.rotation.x, headPitch, k);
         this.leftLeg.rotation.x = lerp(this.leftLeg.rotation.x, lLeg, k);
         this.rightLeg.rotation.x = lerp(this.rightLeg.rotation.x, rLeg, k);
@@ -4654,14 +4798,15 @@
       }
     }
 
-    /* Pooled Parabolic Snowball Projectile Pool */
+    /* Pooled Parabolic Snowball Projectile Pool (12 crisp fast snowballs for 4-elf cross-fire!) */
     class SnowballPool {
       constructor(scene, mats, particles) {
         this.particles = particles;
         this.balls = [];
-        const geo = new THREE.SphereGeometry(0.11, 8, 6);
-        for (let i = 0; i < 6; i++) {
-          const mesh = new THREE.Mesh(geo, mats.m.snowCap);
+        const geo = new THREE.SphereGeometry(0.145, 7, 6);
+        const sbMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff });
+        for (let i = 0; i < 12; i++) {
+          const mesh = new THREE.Mesh(geo, sbMat);
           mesh.visible = false;
           scene.add(mesh);
           this.balls.push({
@@ -4670,20 +4815,22 @@
             start: new THREE.Vector3(),
             end: new THREE.Vector3(),
             t: 0,
-            duration: 0.7,
-            arcHeight: 1.8
+            duration: 0.55,
+            arcHeight: 1.5,
+            onHit: null
           });
         }
       }
 
-      launch(fromPos, toPos, duration = 0.68, arcHeight = 1.65) {
+      launch(fromPos, toPos, duration = 0.52, arcHeight = 1.45, onHit = null) {
         const b = this.balls.find((item) => !item.active) || this.balls[0];
         b.active = true;
         b.t = 0;
         b.duration = duration;
         b.arcHeight = arcHeight;
-        b.start.copy(fromPos).add(new THREE.Vector3(0, 0.85, 0));
-        b.end.copy(toPos).add(new THREE.Vector3(0, 0.72, 0));
+        b.onHit = onHit;
+        b.start.set(fromPos.x, fromPos.y + 0.92, fromPos.z);
+        b.end.set(toPos.x, toPos.y + 0.78, toPos.z);
         b.mesh.position.copy(b.start);
         b.mesh.visible = true;
       }
@@ -4695,13 +4842,375 @@
           if (b.t >= 1) {
             b.active = false;
             b.mesh.visible = false;
-            this.particles.spawnSnowBurst(b.end, 7);
+            this.particles.spawnSnowBurst(b.end, 10);
+            if (b.onHit) {
+              const fn = b.onHit;
+              b.onHit = null;
+              fn();
+            }
             continue;
           }
           const u = b.t;
           b.mesh.position.lerpVectors(b.start, b.end, u);
           b.mesh.position.y += 4 * b.arcHeight * u * (1 - u);
         }
+      }
+    }
+
+    /* Pooled Abominable Snow Monster / Yeti (4 draw calls when active, 0 when hidden!) */
+    class PooledSnowMonster {
+      constructor(scene, mats, particles) {
+        this.particles = particles;
+        this.root = new THREE.Group();
+        this.root.name = 'SnowMonsterYeti';
+        this.root.visible = false;
+        scene.add(this.root);
+
+        this.bodyGroup = new THREE.Group();
+        this.root.add(this.bodyGroup);
+
+        // Hulking snowy-white furry torso, broad shoulders, expressive frosty-blue face, horns & roar mouth!
+        const torsoMesh = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.SphereGeometry(0.78, 9, 7), color: 0xeaf4ff, pos: [0, 1.38, 0], scale: [1.18, 1.12, 0.92] },
+            { geo: new THREE.SphereGeometry(0.62, 8, 7), color: 0xd9ebff, pos: [0, 1.92, 0.08], scale: [1.28, 0.72, 0.85] },
+            { geo: new THREE.SphereGeometry(0.46, 8, 7), color: 0xeef6ff, pos: [0, 2.38, 0.14], scale: [1.05, 0.98, 0.96] },
+            // Shaggy frosty-blue face mask & open roaring mouth
+            { geo: new THREE.SphereGeometry(0.32, 8, 6), color: 0x7cb2e6, pos: [0, 2.36, 0.36], scale: [1.05, 0.86, 0.65] },
+            { geo: new THREE.BoxGeometry(0.36, 0.11, 0.12), color: 0xf4f9ff, pos: [0, 2.52, 0.56] }, // brow ridge
+            { geo: new THREE.SphereGeometry(0.16, 7, 5), color: 0x251428, pos: [0, 2.18, 0.54], scale: [1.2, 0.88, 0.5] },
+            { geo: new THREE.ConeGeometry(0.04, 0.1, 4), color: 0xffffff, pos: [-0.08, 2.22, 0.6], rot: [Math.PI, 0, 0] },
+            { geo: new THREE.ConeGeometry(0.04, 0.1, 4), color: 0xffffff, pos: [0.08, 2.22, 0.6], rot: [Math.PI, 0, 0] },
+            // Curved icy-slate Yeti horns
+            { geo: new THREE.ConeGeometry(0.09, 0.42, 6), color: 0x5d84b3, pos: [-0.36, 2.74, 0.12], rot: [0.18, 0, 0.58] },
+            { geo: new THREE.ConeGeometry(0.09, 0.42, 6), color: 0x5d84b3, pos: [0.36, 2.74, 0.12], rot: [0.18, 0, -0.58] }
+          ]),
+          mats.m.vertexColor
+        );
+        torsoMesh.castShadow = QUALITY.shadows;
+        this.bodyGroup.add(torsoMesh);
+
+        // Glowing icy-cyan eyes (1 draw call)
+        const eyeGeo = mergeColoredParts([
+          { geo: new THREE.SphereGeometry(0.065, 6, 5), color: 0x7ef6ff, pos: [-0.14, 2.42, 0.58] },
+          { geo: new THREE.SphereGeometry(0.065, 6, 5), color: 0x7ef6ff, pos: [0.14, 2.42, 0.58] }
+        ]);
+        this.bodyGroup.add(new THREE.Mesh(eyeGeo, new THREE.MeshBasicMaterial({ vertexColors: true })));
+
+        // Giant furry waving monster arms (2 draw calls)
+        const armGeo = mergeColoredParts([
+          { geo: new THREE.CapsuleGeometry(0.24, 0.72, 4, 7), color: 0xe8f3ff, pos: [0, -0.42, 0] },
+          { geo: new THREE.SphereGeometry(0.26, 7, 6), color: 0x89bce8, pos: [0, -0.92, 0.06] }
+        ]);
+        this.leftArm = new THREE.Mesh(armGeo, mats.m.vertexColor);
+        this.leftArm.position.set(-0.92, 1.98, 0.08);
+        this.rightArm = new THREE.Mesh(armGeo, mats.m.vertexColor);
+        this.rightArm.position.set(0.92, 1.98, 0.08);
+        this.bodyGroup.add(this.leftArm, this.rightArm);
+
+        // Stomping Yeti legs (1 merged draw call that rocks side-to-side!)
+        this.legsGroup = new THREE.Mesh(
+          mergeColoredParts([
+            { geo: new THREE.CylinderGeometry(0.26, 0.24, 0.78, 7), color: 0xdcecff, pos: [-0.36, 0.42, 0] },
+            { geo: new THREE.BoxGeometry(0.36, 0.22, 0.56), color: 0x7cb2e6, pos: [-0.36, 0.11, 0.12] },
+            { geo: new THREE.CylinderGeometry(0.26, 0.24, 0.78, 7), color: 0xdcecff, pos: [0.36, 0.42, 0] },
+            { geo: new THREE.BoxGeometry(0.36, 0.22, 0.56), color: 0x7cb2e6, pos: [0.36, 0.11, 0.12] }
+          ]),
+          mats.m.vertexColor
+        );
+        this.bodyGroup.add(this.legsGroup);
+
+        this.animState = 'chase';
+        this.animTime = 0;
+        this.stepPuffAcc = 0;
+        this.facingYaw = 0;
+      }
+
+      placeAt(pos) {
+        this.root.position.set(pos.x, getTerrainHeight(pos.x, pos.z) + 0.04, pos.z);
+      }
+
+      moveToward(targetPos, speed, dt) {
+        const dx = targetPos.x - this.root.position.x;
+        const dz = targetPos.z - this.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= speed * dt + 0.06) {
+          this.root.position.x = targetPos.x;
+          this.root.position.z = targetPos.z;
+          this.root.position.y = getTerrainHeight(targetPos.x, targetPos.z) + 0.04;
+          return true;
+        }
+        const nx = dx / dist;
+        const nz = dz / dist;
+        this.root.position.x += nx * speed * dt;
+        this.root.position.z += nz * speed * dt;
+        this.root.position.y = getTerrainHeight(this.root.position.x, this.root.position.z) + 0.04;
+        this.facingYaw = Math.atan2(nx, nz);
+        this.root.rotation.y = lerpAngle(this.root.rotation.y, this.facingYaw, clamp(dt * 8, 0, 1));
+        return false;
+      }
+
+      update(dt) {
+        if (!this.root.visible) return;
+        this.animTime += dt;
+        const t = this.animTime;
+
+        if (this.animState === 'chase') {
+          // Giant stomping waddle with arms raised & thrashing!
+          const freq = 9.0;
+          this.bodyGroup.position.y = Math.abs(Math.sin(t * freq)) * 0.26;
+          this.bodyGroup.rotation.z = Math.sin(t * freq) * 0.14;
+          this.bodyGroup.rotation.x = 0.16;
+          this.leftArm.rotation.x = -2.4 + Math.sin(t * freq) * 0.65;
+          this.rightArm.rotation.x = -2.4 - Math.sin(t * freq) * 0.65;
+          this.leftArm.rotation.z = 0.42;
+          this.rightArm.rotation.z = -0.42;
+          this.stepPuffAcc += dt;
+          if (this.stepPuffAcc >= 0.34) {
+            this.stepPuffAcc = 0;
+            this.particles.spawnSnowBurst(this.root.position, 4);
+          }
+        } else if (this.animState === 'roar') {
+          // Classic monster roar & chest stomp!
+          this.bodyGroup.position.y = Math.abs(Math.sin(t * 7)) * 0.14;
+          this.bodyGroup.rotation.z = 0;
+          this.bodyGroup.rotation.x = -0.14;
+          this.leftArm.rotation.x = -2.75 + Math.sin(t * 14) * 0.25;
+          this.rightArm.rotation.x = -2.75 - Math.sin(t * 14) * 0.25;
+          this.leftArm.rotation.z = 0.65;
+          this.rightArm.rotation.z = -0.65;
+        } else if (this.animState === 'confused') {
+          // Scratches head clumsily after elves escape!
+          this.bodyGroup.position.y = Math.sin(t * 2.5) * 0.04;
+          this.bodyGroup.rotation.z = Math.sin(t * 2.5) * 0.08;
+          this.bodyGroup.rotation.x = 0.04;
+          this.rightArm.rotation.x = -2.55;
+          this.rightArm.rotation.z = 0.35 + Math.sin(t * 9) * 0.16;
+          this.leftArm.rotation.x = -0.25;
+          this.leftArm.rotation.z = 0.22;
+        }
+      }
+    }
+
+    /* Pooled Galloping Runaway Reindeer (3 draw calls when active, 0 when hidden!) */
+    class PooledRunawayReindeer {
+      constructor(scene, mats, particles) {
+        this.particles = particles;
+        this.root = new THREE.Group();
+        this.root.name = 'RunawayReindeer';
+        this.root.visible = false;
+        scene.add(this.root);
+
+        this.bodyGroup = new THREE.Group();
+        this.root.add(this.bodyGroup);
+
+        const coat = 0x7b5234;
+        // Torso + Neck + Tapered Head + Ears + Antlers + Red Collar & Gold Bell + Glowing Red Nose
+        const bodyParts = [
+          { geo: new THREE.CapsuleGeometry(0.32, 0.78, 5, 8), color: coat, pos: [0, 1.04, 0], rot: [Math.PI / 2, 0, 0] },
+          { geo: new THREE.SphereGeometry(0.11, 6, 5), color: 0xe6d3bc, pos: [0, 1.14, -0.58] },
+          { geo: new THREE.CylinderGeometry(0.14, 0.2, 0.58, 7), color: coat, pos: [0, 1.42, 0.52], rot: [0.38, 0, 0] },
+          { geo: new THREE.SphereGeometry(0.17, 8, 7), color: coat, pos: [0, 1.74, 0.64], scale: [0.95, 0.95, 1.15] },
+          { geo: new THREE.CylinderGeometry(0.085, 0.12, 0.28, 7), color: 0xb88c66, pos: [0, 1.69, 0.85], rot: [Math.PI / 2 + 0.15, 0, 0] },
+          { geo: new THREE.TorusGeometry(0.19, 0.045, 6, 12), color: 0xc92a32, pos: [0, 1.34, 0.5], rot: [Math.PI / 2 + 0.35, 0, 0] },
+          { geo: new THREE.SphereGeometry(0.075, 7, 6), color: 0xf2c14e, pos: [0, 1.22, 0.66] }
+        ];
+        for (const side of [-1, 1]) {
+          bodyParts.push({ geo: new THREE.ConeGeometry(0.05, 0.16, 5), color: coat, pos: [side * 0.16, 1.84, 0.58], rot: [-0.2, 0, -side * 0.85] });
+          bodyParts.push({ geo: new THREE.CylinderGeometry(0.022, 0.032, 0.58, 5), color: 0xcab496, pos: [side * 0.16, 2.06, 0.62], rot: [-0.22, 0, -side * 0.48] });
+          bodyParts.push({ geo: new THREE.CylinderGeometry(0.016, 0.022, 0.28, 5), color: 0xcab496, pos: [side * 0.25, 2.19, 0.7], rot: [0.35, 0, -side * 0.15] });
+        }
+        this.bodyGroup.add(new THREE.Mesh(mergeColoredParts(bodyParts), mats.m.vertexColor));
+
+        const rNose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 7, 6), new THREE.MeshBasicMaterial({ color: 0xff2b38 }));
+        rNose.position.set(0, 1.68, 0.99);
+        this.bodyGroup.add(rNose);
+
+        // Articulated Galloping Front & Back Leg Pairs (2 draw calls)
+        const legPairGeo = mergeColoredParts([
+          { geo: new THREE.CylinderGeometry(0.065, 0.05, 0.82, 6), color: coat, pos: [-0.17, -0.4, 0] },
+          { geo: new THREE.CylinderGeometry(0.06, 0.07, 0.1, 6), color: 0x241a14, pos: [-0.17, -0.82, 0] },
+          { geo: new THREE.CylinderGeometry(0.065, 0.05, 0.82, 6), color: coat, pos: [0.17, -0.4, 0] },
+          { geo: new THREE.CylinderGeometry(0.06, 0.07, 0.1, 6), color: 0x241a14, pos: [0.17, -0.82, 0] }
+        ]);
+        this.frontLegs = new THREE.Mesh(legPairGeo, mats.m.vertexColor);
+        this.frontLegs.position.set(0, 0.86, 0.36);
+        this.backLegs = new THREE.Mesh(legPairGeo, mats.m.vertexColor);
+        this.backLegs.position.set(0, 0.86, -0.36);
+        this.bodyGroup.add(this.frontLegs, this.backLegs);
+
+        this.root.scale.setScalar(1.06);
+        this.animState = 'gallop';
+        this.animTime = 0;
+        this.hoofAcc = 0;
+        this.facingYaw = 0;
+      }
+
+      placeAt(pos) {
+        this.root.position.set(pos.x, getTerrainHeight(pos.x, pos.z) + 0.04, pos.z);
+      }
+
+      facePoint(targetPos, dt = 1) {
+        const dx = targetPos.x - this.root.position.x;
+        const dz = targetPos.z - this.root.position.z;
+        if (dx * dx + dz * dz > 0.0004) {
+          this.facingYaw = Math.atan2(dx, dz);
+          this.root.rotation.y = lerpAngle(this.root.rotation.y, this.facingYaw, clamp(dt * 8, 0, 1));
+        }
+      }
+
+      moveToward(targetPos, speed, dt) {
+        const dx = targetPos.x - this.root.position.x;
+        const dz = targetPos.z - this.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= speed * dt + 0.06) {
+          this.root.position.x = targetPos.x;
+          this.root.position.z = targetPos.z;
+          this.root.position.y = getTerrainHeight(targetPos.x, targetPos.z) + 0.04;
+          return true;
+        }
+        const nx = dx / dist;
+        const nz = dz / dist;
+        this.root.position.x += nx * speed * dt;
+        this.root.position.z += nz * speed * dt;
+        this.root.position.y = getTerrainHeight(this.root.position.x, this.root.position.z) + 0.04;
+        this.facingYaw = Math.atan2(nx, nz);
+        this.root.rotation.y = lerpAngle(this.root.rotation.y, this.facingYaw, clamp(dt * 10, 0, 1));
+        return false;
+      }
+
+      update(dt) {
+        if (!this.root.visible) return;
+        this.animTime += dt;
+        const t = this.animTime;
+
+        if (this.animState === 'gallop') {
+          const g = t * 12.5;
+          this.bodyGroup.position.y = Math.max(0, Math.sin(g)) * 0.28;
+          this.bodyGroup.rotation.x = Math.cos(g) * 0.14;
+          this.frontLegs.rotation.x = Math.sin(g) * 0.85;
+          this.backLegs.rotation.x = -Math.sin(g) * 0.85;
+          this.hoofAcc += dt;
+          if (this.hoofAcc >= 0.26) {
+            this.hoofAcc = 0;
+            this.particles.spawnSnowBurst(this.root.position, 3);
+          }
+        } else if (this.animState === 'prance') {
+          // Cheeky playful bounce while teasing the chasing elf!
+          const g = t * 8.0;
+          this.bodyGroup.position.y = Math.abs(Math.sin(g)) * 0.22;
+          this.bodyGroup.rotation.x = -0.08 + Math.sin(g) * 0.08;
+          this.frontLegs.rotation.x = -0.35 + Math.sin(g) * 0.45;
+          this.backLegs.rotation.x = 0.15;
+        } else {
+          // Gentle happy trot
+          const g = t * 9.0;
+          this.bodyGroup.position.y = Math.abs(Math.sin(g)) * 0.1;
+          this.bodyGroup.rotation.x = 0;
+          this.frontLegs.rotation.x = Math.sin(g) * 0.45;
+          this.backLegs.rotation.x = -Math.sin(g) * 0.45;
+        }
+      }
+    }
+
+    /* Pooled Floating Glowing Golden Music Notes for Caroling Elves (1 draw call when singing, 0 when idle!) */
+    class MusicNoteParticles {
+      constructor(scene, tex) {
+        const n = 18;
+        this.pool = [];
+        this.cursor = 0;
+        this.pos = new Float32Array(n * 3);
+        this.alpha = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          this.pool.push({ alive: false, age: 0, life: 2.0, x: 0, y: -99, z: 0, vx: 0, vy: 1.0, phase: i * 1.1 });
+          this.pos[i * 3 + 1] = -99;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+        geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1));
+        this.geo = geo;
+
+        this.mat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: {
+            uScale: { value: 1 },
+            uTex: { value: tex.musicNote }
+          },
+          vertexShader: `
+            attribute float aAlpha;
+            uniform float uScale;
+            varying float vAlpha;
+            void main() {
+              vAlpha = aAlpha;
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              gl_PointSize = clamp((880.0 * uScale) / max(-mv.z, 2.0), 10.0, 38.0);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            uniform sampler2D uTex;
+            varying float vAlpha;
+            void main() {
+              if (vAlpha <= 0.01) discard;
+              vec4 t = texture2D(uTex, gl_PointCoord);
+              if (t.a < 0.06) discard;
+              gl_FragColor = vec4(t.rgb, t.a * vAlpha);
+            }
+          `
+        });
+        this.points = new THREE.Points(geo, this.mat);
+        this.points.frustumCulled = false;
+        this.points.visible = false;
+        scene.add(this.points);
+      }
+
+      spawn(worldPos) {
+        const p = this.pool[this.cursor];
+        this.cursor = (this.cursor + 1) % this.pool.length;
+        p.alive = true;
+        p.age = 0;
+        p.life = 1.9 + Math.random() * 0.7;
+        p.x = worldPos.x + (Math.random() - 0.5) * 0.45;
+        p.y = worldPos.y + 1.45;
+        p.z = worldPos.z + (Math.random() - 0.5) * 0.35;
+        p.vx = (Math.random() - 0.5) * 0.25;
+        p.vy = 0.95 + Math.random() * 0.4;
+        this.points.visible = true;
+      }
+
+      update(dt, elapsed) {
+        if (!this.points.visible) return;
+        let alive = 0;
+        for (let i = 0; i < this.pool.length; i++) {
+          const p = this.pool[i];
+          if (!p.alive) {
+            this.alpha[i] = 0;
+            continue;
+          }
+          p.age += dt;
+          if (p.age >= p.life) {
+            p.alive = false;
+            this.alpha[i] = 0;
+            this.pos[i * 3 + 1] = -99;
+            continue;
+          }
+          alive++;
+          const u = p.age / p.life;
+          p.x += (p.vx + Math.sin(elapsed * 3.2 + p.phase) * 0.32) * dt;
+          p.y += p.vy * dt;
+          this.pos[i * 3] = p.x;
+          this.pos[i * 3 + 1] = p.y;
+          this.pos[i * 3 + 2] = p.z;
+          this.alpha[i] = Math.sin(u * Math.PI) * 0.96;
+        }
+        this.geo.attributes.position.needsUpdate = true;
+        this.geo.attributes.aAlpha.needsUpdate = true;
+        if (alive === 0) this.points.visible = false;
+      }
+
+      setViewportScale(scale) {
+        this.mat.uniforms.uScale.value = scale;
       }
     }
 
@@ -4957,44 +5466,49 @@
       }
     }
 
-    /* Vignette 1: Snowball Fight (3 Elves tossing parabolic snowballs in the foreground square!) */
+    /* Vignette 1: Chaotic 4-Elf 2v2 Snowball Fight (rapid overlapping cross-fire, dodging & bonk reactions!) */
     class SnowballFightVignette extends BaseVignette {
       constructor(ctx) {
         super('SnowballFight', ctx);
-        this.volleyIndex = 0;
-        this.maxVolleys = 4;
-        this.throwTimer = 0;
-        this.hasThrownThisVolley = false;
+        this.zone = 'plaza_center';
+        this.fightDuration = 11.5;
       }
 
       tryStart() {
-        const doorChoices = ['cottage_west', 'tudor_lodge', 'cottage_north', 'train_station'];
+        const doorChoices = ['cottage_west', 'tudor_lodge', 'cottage_north', 'train_station', 'clock_chapel', 'bakery_toyshop'];
         const doors = [];
         for (const id of doorChoices) {
           const d = this.ctx.village.doorways.get(id);
           if (d && !d.inUseBy) doors.push(id);
         }
-        const needed = doors.length >= 3 ? 3 : 2;
-        if (doors.length < 2) return false;
+        if (doors.length < 4) return false;
 
-        const elves = this.ctx.acquireElves(needed);
+        const elves = this.ctx.acquireElves(4);
         if (!elves) return false;
 
-        const spots = [
-          new THREE.Vector3(-4.6, 0, 6.2),
-          new THREE.Vector3(3.6, 0, 6.6),
-          new THREE.Vector3(-1.2, 0, 8.6)
+        // 2 vs 2 opposing teams across the foreground town square
+        const anchors = [
+          { pos: new THREE.Vector3(-5.6, 0, 5.2), team: 0 },
+          { pos: new THREE.Vector3(-4.4, 0, 7.6), team: 0 },
+          { pos: new THREE.Vector3(5.4, 0, 5.4),  team: 1 },
+          { pos: new THREE.Vector3(4.2, 0, 7.8),  team: 1 }
         ];
 
-        for (let i = 0; i < needed; i++) {
+        for (let i = 0; i < 4; i++) {
           this._claimDoor(doors[i]);
           this.actors.push({
             elf: elves[i],
             doorId: doors[i],
-            spot: spots[i],
+            spot: anchors[i].pos.clone(),
+            anchor: anchors[i].pos.clone(),
+            team: anchors[i].team,
             exited: false,
             path: null,
-            pathIdx: 0
+            pathIdx: 0,
+            subState: 'scoop',
+            subTimer: 0.25 + i * 0.22,
+            hitTimer: 0,
+            strafePhase: i * 1.6
           });
         }
         this.setState('SPAWN_EXIT');
@@ -5017,61 +5531,495 @@
         } else if (this.state === 'MOVE_TO_ARENA') {
           let arrived = true;
           for (const a of this.actors) {
-            if (!stepElfPath(a, 3.6, dt)) arrived = false;
-            else a.elf.animState = 'idle';
+            if (!stepElfPath(a, 3.8, dt)) arrived = false;
+            else a.elf.animState = 'crouch';
           }
           if (arrived) {
-            this.volleyIndex = 0;
-            this.throwTimer = 0;
-            this.hasThrownThisVolley = false;
             this.setState('FIGHT_LOOP');
           }
         } else if (this.state === 'FIGHT_LOOP') {
-          const thrower = this.actors[this.volleyIndex % this.actors.length];
-          const target = this.actors[(this.volleyIndex + 1) % this.actors.length];
-          for (const a of this.actors) {
-            const lookAt = a === thrower ? target.spot : thrower.spot;
-            a.elf.facePoint(lookAt, dt);
-          }
-          this.throwTimer += dt;
-          if (this.throwTimer < 0.9) {
-            // Crouch to scoop snow
-            thrower.elf.animState = 'crouch';
-            thrower.elf.setProp('snowball');
-            for (const a of this.actors) {
-              if (a !== thrower) a.elf.animState = 'idle';
+          const t = this.stateTime;
+          for (let i = 0; i < this.actors.length; i++) {
+            const a = this.actors[i];
+            const enemies = this.actors.filter((other) => other.team !== a.team);
+            const target = enemies[(i + Math.floor(t * 0.8)) % enemies.length];
+
+            // Active dodging & energetic sidestepping around team position!
+            const strafeX = Math.sin(t * 2.3 + a.strafePhase) * 0.72;
+            const strafeZ = Math.cos(t * 1.9 + a.strafePhase) * 0.65;
+            const desiredX = a.anchor.x + strafeX;
+            const desiredZ = a.anchor.z + strafeZ;
+            a.elf.root.position.x = lerp(a.elf.root.position.x, desiredX, clamp(dt * 3.5, 0, 1));
+            a.elf.root.position.z = lerp(a.elf.root.position.z, desiredZ, clamp(dt * 3.5, 0, 1));
+            a.elf.root.position.y = getTerrainHeight(a.elf.root.position.x, a.elf.root.position.z) + 0.05;
+            a.elf.facePoint(target.elf.root.position, dt);
+
+            if (a.hitTimer > 0) {
+              a.hitTimer -= dt;
+              a.elf.animState = 'bonked';
+              a.elf.setProp(null);
+              continue;
             }
-          } else if (this.throwTimer < 1.55) {
-            // Stand & toss snowball!
-            thrower.elf.animState = 'throw';
-            if (!this.hasThrownThisVolley && this.throwTimer >= 1.1) {
-              this.hasThrownThisVolley = true;
-              thrower.elf.setProp(null);
-              this.ctx.snowballs.launch(thrower.elf.root.position, target.elf.root.position, 0.68, 1.75);
-            }
-          } else if (this.throwTimer < 2.25) {
-            // Target giggles/hops on impact!
-            thrower.elf.animState = 'idle';
-            target.elf.animState = 'jump';
-          } else {
-            this.volleyIndex++;
-            this.throwTimer = 0;
-            this.hasThrownThisVolley = false;
-            if (this.volleyIndex >= this.maxVolleys) {
-              for (const a of this.actors) {
+
+            a.subTimer -= dt;
+            if (a.subState === 'scoop') {
+              a.elf.animState = 'crouch';
+              a.elf.setProp('snowball');
+              if (a.subTimer <= 0) {
+                a.subState = 'throw';
+                a.subTimer = 0.34;
+                a.elf.animState = 'throw';
                 a.elf.setProp(null);
-                a.elf.animState = 'wave';
+                // Launch punchy fast parabolic snowball straight at an opponent!
+                const aimPos = target.elf.root.position.clone();
+                aimPos.x += (Math.random() - 0.5) * 0.45;
+                aimPos.z += (Math.random() - 0.5) * 0.45;
+                const hitTarget = target;
+                this.ctx.snowballs.launch(
+                  a.elf.root.position,
+                  aimPos,
+                  0.46 + Math.random() * 0.14,
+                  1.3 + Math.random() * 0.7,
+                  () => {
+                    if (hitTarget.hitTimer <= 0 && Math.random() > 0.25) {
+                      hitTarget.hitTimer = 0.48;
+                    }
+                  }
+                );
               }
-              this.setState('CELEBRATE_WAVE');
+            } else if (a.subState === 'throw') {
+              a.elf.animState = 'throw';
+              if (a.subTimer <= 0) {
+                a.subState = Math.random() < 0.28 ? 'dodge' : 'scoop';
+                a.subTimer = a.subState === 'dodge' ? 0.42 : (0.35 + Math.random() * 0.35);
+              }
+            } else {
+              a.elf.animState = 'duck';
+              if (a.subTimer <= 0) {
+                a.subState = 'scoop';
+                a.subTimer = 0.35 + Math.random() * 0.3;
+              }
             }
+          }
+
+          if (this.stateTime >= this.fightDuration) {
+            for (const a of this.actors) {
+              a.elf.setProp(null);
+              a.elf.animState = 'wave';
+            }
+            this.setState('CELEBRATE_WAVE');
           }
         } else if (this.state === 'CELEBRATE_WAVE') {
-          if (this.stateTime >= 2.0) {
+          if (this.stateTime >= 1.9) {
             this._beginReturnHome();
             this.setState('RETURN_HOME');
           }
         } else if (this.state === 'RETURN_HOME') {
-          if (this._runReturnHome(dt, 3.2)) {
+          if (this._runReturnHome(dt, 3.3)) {
+            this._releaseAll();
+          }
+        }
+      }
+    }
+
+    /* Vignette 5: Snow Monster (Yeti) Chasing Panicking Elves Through the Village! */
+    class SnowMonsterChaseVignette extends BaseVignette {
+      constructor(ctx) {
+        super('SnowMonsterChase', ctx);
+        this.zone = 'chase';
+        this.monsterRoute = [
+          new THREE.Vector3(-23.5, 0, 11.4),
+          new THREE.Vector3(-8.4,  0, 8.8),
+          new THREE.Vector3(-4.2,  0, 7.8),
+          new THREE.Vector3(0.0,   0, 7.6),
+          new THREE.Vector3(5.2,   0, 7.8),
+          new THREE.Vector3(11.6,  0, 10.2),
+          new THREE.Vector3(23.5,  0, 11.2)
+        ];
+        this.monsterIdx = 0;
+        this.monsterExited = false;
+      }
+
+      tryStart() {
+        const doorChoices = ['cottage_west', 'bakery_toyshop', 'clock_chapel', 'cottage_north'];
+        const doors = doorChoices.filter((id) => {
+          const d = this.ctx.village.doorways.get(id);
+          return d && !d.inUseBy;
+        });
+        if (doors.length < 2) return false;
+        const count = doors.length >= 3 && this.ctx.availableElves() >= 3 ? 3 : 2;
+        const elves = this.ctx.acquireElves(count);
+        if (!elves) return false;
+
+        const gatherSpots = [
+          new THREE.Vector3(-5.8, 0, 8.2),
+          new THREE.Vector3(-4.5, 0, 7.6),
+          new THREE.Vector3(-5.2, 0, 9.0)
+        ];
+
+        for (let i = 0; i < count; i++) {
+          this._claimDoor(doors[i]);
+          this.actors.push({
+            elf: elves[i],
+            doorId: doors[i],
+            spot: gatherSpots[i],
+            escapeOffset: new THREE.Vector3((i - 1) * 0.9, 0, (i % 2 ? 0.65 : -0.55)),
+            exited: false,
+            path: null,
+            pathIdx: 0
+          });
+        }
+        this.setState('SPAWN_EXIT');
+        return true;
+      }
+
+      _releaseAll() {
+        this.ctx.snowMonster.root.visible = false;
+        super._releaseAll();
+      }
+
+      update(dt) {
+        this.stateTime += dt;
+        this.totalTime += dt;
+        const yeti = this.ctx.snowMonster;
+
+        if (this.state === 'SPAWN_EXIT') {
+          if (this._runExitPhase(dt)) {
+            for (const a of this.actors) {
+              a.elf.animState = 'walk';
+              a.path = buildSafeWalkPath(a.elf.root.position, a.spot, this.ctx.navObstacles);
+              a.pathIdx = 0;
+            }
+            this.setState('ELVES_GATHER');
+          }
+        } else if (this.state === 'ELVES_GATHER') {
+          let arrived = true;
+          for (const a of this.actors) {
+            if (!stepElfPath(a, 3.0, dt)) arrived = false;
+            else a.elf.animState = 'idle';
+          }
+          if (arrived) {
+            // Snow Monster bursts in from the left snowy pine woods!
+            yeti.placeAt(this.monsterRoute[0]);
+            yeti.root.visible = true;
+            yeti.animState = 'chase';
+            this.monsterIdx = 1;
+            this.setState('MONSTER_APPEARS');
+          }
+        } else if (this.state === 'MONSTER_APPEARS') {
+          for (const a of this.actors) {
+            a.elf.facePoint(yeti.root.position, dt);
+          }
+          if (yeti.moveToward(this.monsterRoute[1], 4.6, dt)) {
+            yeti.animState = 'roar';
+            for (const a of this.actors) a.elf.animState = 'jump';
+            this.setState('MONSTER_ROAR');
+          }
+        } else if (this.state === 'MONSTER_ROAR') {
+          for (const a of this.actors) a.elf.facePoint(yeti.root.position, dt);
+          if (this.stateTime >= 0.85) {
+            // Elves panic-sprint across the square while Yeti stomps right after them!
+            yeti.animState = 'chase';
+            this.monsterIdx = 2;
+            for (const a of this.actors) {
+              a.elf.animState = 'panic_run';
+              a.path = [
+                new THREE.Vector3(0.0, 0, 7.6).add(a.escapeOffset),
+                new THREE.Vector3(5.6, 0, 7.8).add(a.escapeOffset),
+                new THREE.Vector3(10.8, 0, 6.2).add(a.escapeOffset)
+              ];
+              a.pathIdx = 0;
+            }
+            this.setState('CHASE_ACROSS_TOWN');
+          }
+        } else if (this.state === 'CHASE_ACROSS_TOWN') {
+          let elvesDone = true;
+          for (const a of this.actors) {
+            if (!stepElfPath(a, 4.9, dt)) elvesDone = false;
+          }
+          if (this.monsterIdx <= 4) {
+            if (yeti.moveToward(this.monsterRoute[this.monsterIdx], 4.7, dt)) {
+              this.monsterIdx++;
+            }
+          }
+          if (elvesDone && this.monsterIdx >= 5) {
+            // Elves scatter safely back into their cottages; Yeti skids to a confused halt!
+            yeti.animState = 'confused';
+            this._beginReturnHome();
+            for (const a of this.actors) a.elf.animState = 'panic_run';
+            this.setState('MONSTER_CONFUSED');
+          }
+        } else if (this.state === 'MONSTER_CONFUSED') {
+          this._runReturnHome(dt, 4.4);
+          if (this.stateTime >= 1.8) {
+            yeti.animState = 'chase';
+            this.monsterIdx = 5;
+            this.setState('MONSTER_EXIT');
+          }
+        } else if (this.state === 'MONSTER_EXIT') {
+          const elvesHome = this._runReturnHome(dt, 4.0);
+          if (!this.monsterExited) {
+            if (yeti.moveToward(this.monsterRoute[this.monsterIdx], 4.5, dt)) {
+              this.monsterIdx++;
+              if (this.monsterIdx >= this.monsterRoute.length) {
+                yeti.root.visible = false;
+                this.monsterExited = true;
+              }
+            }
+          }
+          if (elvesHome && this.monsterExited) {
+            this._releaseAll();
+          }
+        }
+      }
+    }
+
+    /* Vignette 6: Small Group of Carol Singers with Songbooks, Lantern & Floating Musical Notes! */
+    class CarolSingersVignette extends BaseVignette {
+      constructor(ctx) {
+        super('CarolSingers', ctx);
+        this.zone = 'plaza_center';
+        this.noteAcc = 0;
+        this.audiencePoint = new THREE.Vector3(0, 0, 18.0);
+      }
+
+      tryStart() {
+        const doorChoices = ['clock_chapel', 'bakery_toyshop', 'cottage_north', 'tudor_lodge', 'cottage_west'];
+        const doors = doorChoices.filter((id) => {
+          const d = this.ctx.village.doorways.get(id);
+          return d && !d.inUseBy;
+        });
+        if (doors.length < 3) return false;
+        const count = doors.length >= 4 && this.ctx.availableElves() >= 4 ? 4 : 3;
+        const elves = this.ctx.acquireElves(count);
+        if (!elves) return false;
+
+        // Cozy choir arc right in front of the glowing centerpiece tree, facing camera cleanly!
+        const choirArc = count === 4
+          ? [
+              new THREE.Vector3(-2.1, 0, 6.8),
+              new THREE.Vector3(-0.7, 0, 6.4),
+              new THREE.Vector3(0.7,  0, 6.4),
+              new THREE.Vector3(2.1,  0, 6.8)
+            ]
+          : [
+              new THREE.Vector3(-1.6, 0, 6.7),
+              new THREE.Vector3(0.0,  0, 6.3),
+              new THREE.Vector3(1.6,  0, 6.7)
+            ];
+
+        for (let i = 0; i < count; i++) {
+          this._claimDoor(doors[i]);
+          this.actors.push({
+            elf: elves[i],
+            doorId: doors[i],
+            spot: choirArc[i],
+            isLanternBearer: i === 0,
+            exited: false,
+            path: null,
+            pathIdx: 0
+          });
+        }
+        this.setState('SPAWN_EXIT');
+        return true;
+      }
+
+      update(dt) {
+        this.stateTime += dt;
+        this.totalTime += dt;
+
+        if (this.state === 'SPAWN_EXIT') {
+          if (this._runExitPhase(dt, (i) => (i === 0 ? 'carolLantern' : 'songbook'))) {
+            for (const a of this.actors) {
+              a.elf.animState = 'walk';
+              a.path = buildSafeWalkPath(a.elf.root.position, a.spot, this.ctx.navObstacles);
+              a.pathIdx = 0;
+            }
+            this.setState('WALK_TO_CHOIR');
+          }
+        } else if (this.state === 'WALK_TO_CHOIR') {
+          let arrived = true;
+          for (const a of this.actors) {
+            if (!stepElfPath(a, 2.5, dt)) arrived = false;
+            else {
+              a.elf.facePoint(this.audiencePoint, dt);
+              a.elf.animState = 'sing';
+            }
+          }
+          if (arrived) {
+            this.noteAcc = 0.35;
+            this.setState('SING_CAROLS');
+          }
+        } else if (this.state === 'SING_CAROLS') {
+          for (const a of this.actors) {
+            a.elf.facePoint(this.audiencePoint, dt);
+            a.elf.animState = 'sing';
+          }
+          // Emit rising glowing golden musical notes above the choir!
+          this.noteAcc += dt;
+          if (this.noteAcc >= 0.3) {
+            this.noteAcc -= 0.3;
+            const singer = this.actors[Math.floor(Math.random() * this.actors.length)];
+            this.ctx.musicNotes.spawn(singer.elf.root.position);
+          }
+          if (this.stateTime >= 8.5) {
+            for (const a of this.actors) {
+              a.elf.setProp(null);
+              a.elf.animState = 'wave';
+            }
+            this.setState('BOW_WAVE');
+          }
+        } else if (this.state === 'BOW_WAVE') {
+          for (const a of this.actors) a.elf.facePoint(this.audiencePoint, dt);
+          if (this.stateTime >= 1.8) {
+            this._beginReturnHome();
+            this.setState('RETURN_HOME');
+          }
+        } else if (this.state === 'RETURN_HOME') {
+          if (this._runReturnHome(dt, 2.55)) {
+            this._releaseAll();
+          }
+        }
+      }
+    }
+
+    /* Vignette 7: Runaway Reindeer Galloping Through Town with an Elf Trying to Catch It! */
+    class RunawayReindeerVignette extends BaseVignette {
+      constructor(ctx) {
+        super('RunawayReindeer', ctx);
+        this.zone = 'chase';
+        this.usesPaddock = true;
+        // Playful cobblestone loop right around the centerpiece Christmas tree & town square!
+        this.reindeerLoop = [
+          new THREE.Vector3(-10.5, 0, 4.8),
+          new THREE.Vector3(-6.4,  0, 6.4),
+          new THREE.Vector3(0.0,   0, 7.6),
+          new THREE.Vector3(6.6,   0, 4.8),
+          new THREE.Vector3(6.8,   0, -2.6),
+          new THREE.Vector3(0.0,   0, -5.2),
+          new THREE.Vector3(-6.6,  0, -2.4),
+          new THREE.Vector3(-5.8,  0, 5.8) // playful prance/tease pause before returning!
+        ];
+        this.loopIdx = 0;
+        this.elfPathIdx = 0;
+      }
+
+      tryStart() {
+        const doorChoices = ['cottage_west', 'bakery_toyshop', 'clock_chapel', 'cottage_north'];
+        const chosen = doorChoices.find((id) => {
+          const d = this.ctx.village.doorways.get(id);
+          return d && !d.inUseBy;
+        });
+        if (!chosen) return false;
+        const elves = this.ctx.acquireElves(1);
+        if (!elves) return false;
+
+        this._claimDoor(chosen);
+        this.actors.push({
+          elf: elves[0],
+          doorId: chosen,
+          exited: false,
+          path: null,
+          pathIdx: 0
+        });
+        this.setState('SPAWN_EXIT');
+        return true;
+      }
+
+      _releaseAll() {
+        this.ctx.runawayReindeer.root.visible = false;
+        this.ctx.paddock.setReindeerHidden(0, false);
+        super._releaseAll();
+      }
+
+      update(dt) {
+        this.stateTime += dt;
+        this.totalTime += dt;
+        const deer = this.ctx.runawayReindeer;
+        const chaser = this.actors[0];
+
+        if (this.state === 'SPAWN_EXIT') {
+          if (this._runExitPhase(dt, () => 'carrot')) {
+            // Reindeer #0 seamlessly bolts out of the paddock and prances briefly so the chasing elf stays right on its tail!
+            this.ctx.paddock.setReindeerHidden(0, true);
+            deer.placeAt(this.reindeerLoop[0]);
+            deer.root.visible = true;
+            deer.animState = 'prance';
+            this.loopIdx = 1;
+
+            chaser.elf.animState = 'lunge';
+            chaser.path = buildSafeWalkPath(chaser.elf.root.position, this.reindeerLoop[0], this.ctx.navObstacles);
+            chaser.pathIdx = 0;
+            this.setState('BOLT_START');
+          }
+        } else if (this.state === 'BOLT_START') {
+          deer.facePoint(chaser.elf.root.position, dt);
+          const elfClose = stepElfPath(chaser, 4.8, dt) || chaser.elf.root.position.distanceTo(deer.root.position) < 2.8;
+          if (elfClose || this.stateTime >= 2.2) {
+            deer.animState = 'gallop';
+            chaser.path = null;
+            this.setState('CHASE_LOOP');
+          }
+        } else if (this.state === 'CHASE_LOOP') {
+          // Reindeer gallops energetically around the town square with the elf sprinting right behind!
+          if (deer.moveToward(this.reindeerLoop[this.loopIdx], 4.85, dt)) {
+            this.loopIdx++;
+            if (this.loopIdx >= this.reindeerLoop.length) {
+              deer.animState = 'prance';
+              this.setState('TEASE_AND_CATCH');
+              return;
+            }
+          }
+
+          chaser.elf.animState = 'lunge';
+          const distToDeer = chaser.elf.root.position.distanceTo(deer.root.position);
+          if (distToDeer > 1.85) {
+            const followIdx = Math.max(0, this.loopIdx - 1);
+            const targetWp = this.reindeerLoop[followIdx];
+            if (chaser.elf.root.position.distanceTo(targetWp) > 1.1 && this.loopIdx > 1) {
+              chaser.elf.moveToward(targetWp, 4.75, dt);
+            } else {
+              chaser.elf.moveToward(deer.root.position, 4.75, dt);
+            }
+          }
+        } else if (this.state === 'TEASE_AND_CATCH') {
+          // Reindeer prances playfully looking back at the elf holding out the carrot!
+          deer.facePoint(chaser.elf.root.position, dt);
+          const catchSpot = deer.root.position.clone().add(new THREE.Vector3(1.15, 0, 0.35));
+          const arrived = chaser.elf.moveToward(catchSpot, 4.2, dt);
+          if (arrived) {
+            chaser.elf.facePoint(deer.root.position, dt);
+            chaser.elf.animState = 'toss'; // offers shiny carrot!
+          } else {
+            chaser.elf.animState = 'lunge';
+          }
+          if (arrived && this.stateTime >= 2.2) {
+            deer.animState = 'trot';
+            chaser.elf.animState = 'walk';
+            this.setState('GUIDE_BACK_TO_PADDOCK');
+          }
+        } else if (this.state === 'GUIDE_BACK_TO_PADDOCK') {
+          const gatePos = this.reindeerLoop[0];
+          const deerBack = deer.moveToward(gatePos, 3.2, dt);
+          const elfFollowPos = deer.root.position.clone().add(new THREE.Vector3(1.25, 0, 0.25));
+          chaser.elf.moveToward(elfFollowPos, 3.2, dt);
+          if (deerBack) {
+            // Seamlessly restore reindeer inside paddock!
+            deer.root.visible = false;
+            this.ctx.paddock.setReindeerHidden(0, false);
+            this.ctx.paddock.triggerFeeding(3.0);
+            chaser.elf.setProp(null);
+            chaser.elf.animState = 'wave';
+            this.setState('WAVE_RELIEF');
+          }
+        } else if (this.state === 'WAVE_RELIEF') {
+          chaser.elf.facePoint(this.ctx.paddock.troughPos, dt);
+          if (this.stateTime >= 1.5) {
+            this._beginReturnHome();
+            this.setState('RETURN_HOME');
+          }
+        } else if (this.state === 'RETURN_HOME') {
+          if (this._runReturnHome(dt, 2.8)) {
             this._releaseAll();
           }
         }
@@ -5082,6 +6030,7 @@
     class FeedReindeerVignette extends BaseVignette {
       constructor(ctx) {
         super('FeedReindeer', ctx);
+        this.usesPaddock = true;
       }
 
       tryStart() {
@@ -5390,9 +6339,9 @@
       }
     }
 
-    /* Elf Story Scheduler (FSM & Staggered Overlapping Vignette Manager) */
+    /* Elf Story Scheduler (FSM & Staggered Overlapping Vignette Manager — 7 Dynamic Stories!) */
     class ElfStoryScheduler {
-      constructor(scene, mats, village, townSquare, paddock, particles) {
+      constructor(scene, mats, tex, village, townSquare, paddock, particles) {
         this.scene = scene;
         this.village = village;
         this.townSquare = townSquare;
@@ -5401,9 +6350,12 @@
 
         this.snowballs = new SnowballPool(scene, mats, particles);
         this.snowman = new BuildableSnowman(scene, mats, new THREE.Vector3(9.4, 0, 8.8));
+        this.snowMonster = new PooledSnowMonster(scene, mats, particles);
+        this.runawayReindeer = new PooledRunawayReindeer(scene, mats, particles);
+        this.musicNotes = new MusicNoteParticles(scene, tex);
         this.navObstacles = [...village.obstacles, ...paddock.obstacles];
 
-        // Pre-allocate fixed reusable pool of 8 elves (zero runtime allocation/GC!)
+        // Pre-allocate fixed reusable pool of 10 elves (zero runtime allocation/GC!)
         const palettes = [
           { tunic: 0x1e7a48, hat: 0xc92632, gift: 0xd9383a },
           { tunic: 0xc22532, hat: 0x1e7a48, gift: 0x2a76b8 },
@@ -5412,7 +6364,9 @@
           { tunic: 0xc96c1e, hat: 0x1f6e78, gift: 0xb82436 },
           { tunic: 0x246b3e, hat: 0xd43844, gift: 0x6f3e96 },
           { tunic: 0x2d589c, hat: 0xc92632, gift: 0xd99b26 },
-          { tunic: 0xb82436, hat: 0x2d589c, gift: 0x1e7a48 }
+          { tunic: 0xb82436, hat: 0x2d589c, gift: 0x1e7a48 },
+          { tunic: 0x2f7d58, hat: 0xe6a82e, gift: 0xc92632 },
+          { tunic: 0x9c2848, hat: 0x267878, gift: 0xf0c248 }
         ];
         this.elfPool = [];
         for (let i = 0; i < CONFIG.elfPoolSize; i++) {
@@ -5421,11 +6375,15 @@
           this.elfPool.push(elf);
         }
 
+        // Ordered so headline vignettes showcase quickly and rotate smoothly with all classic stories!
         this.vignetteFactories = [
-          { type: 'SnowballFight', ctor: SnowballFightVignette },
-          { type: 'FeedReindeer', ctor: FeedReindeerVignette },
-          { type: 'BuildSnowman', ctor: BuildSnowmanVignette },
-          { type: 'GiftDelivery', ctor: GiftDeliveryVignette }
+          { type: 'SnowballFight', ctor: SnowballFightVignette, zone: 'plaza_center', usesPaddock: false },
+          { type: 'RunawayReindeer', ctor: RunawayReindeerVignette, zone: 'chase', usesPaddock: true },
+          { type: 'BuildSnowman', ctor: BuildSnowmanVignette, zone: 'meadow', usesPaddock: false },
+          { type: 'CarolSingers', ctor: CarolSingersVignette, zone: 'plaza_center', usesPaddock: false },
+          { type: 'SnowMonsterChase', ctor: SnowMonsterChaseVignette, zone: 'chase', usesPaddock: false },
+          { type: 'GiftDelivery', ctor: GiftDeliveryVignette, zone: 'tree', usesPaddock: false },
+          { type: 'FeedReindeer', ctor: FeedReindeerVignette, zone: 'paddock', usesPaddock: true }
         ];
 
         this.rng = createRng(25122026);
@@ -5433,13 +6391,16 @@
         this.cooldowns = new Map();
         this.completedCounts = {
           SnowballFight: 0,
+          SnowMonsterChase: 0,
+          CarolSingers: 0,
+          RunawayReindeer: 0,
           FeedReindeer: 0,
           BuildSnowman: 0,
           GiftDelivery: 0
         };
         this.collisionViolations = 0;
         this.stuckRecoveries = 0;
-        this.nextLaunchTimer = 0.6; // Staggered launch so stories bloom gracefully
+        this.nextLaunchTimer = 0.5;
         this.launchCursor = 0;
       }
 
@@ -5455,6 +6416,25 @@
         return chosen;
       }
 
+      triggerNow(type) {
+        const entry = this.vignetteFactories.find((f) => f.type === type);
+        if (!entry) return false;
+        // Clear any conflicting active stories cleanly so manual showcase always succeeds
+        for (let i = this.activeVignettes.length - 1; i >= 0; i--) {
+          const v = this.activeVignettes[i];
+          if (v.type === type || (entry.zone && v.zone === entry.zone) || (entry.usesPaddock && v.usesPaddock)) {
+            v._releaseAll();
+            this.activeVignettes.splice(i, 1);
+          }
+        }
+        const instance = new entry.ctor(this);
+        if (instance.tryStart()) {
+          this.activeVignettes.push(instance);
+          return true;
+        }
+        return false;
+      }
+
       _checkBuildingClipping() {
         // Verify no visible elf clips inside any building footprint interior
         for (const elf of this.elfPool) {
@@ -5468,7 +6448,6 @@
             const sin = Math.sin(-ob.yaw);
             const lx = dx * cos - dz * sin;
             const lz = dx * sin + dz * cos;
-            // Margin accounts for threshold step just in front of door
             if (Math.abs(lx) < ob.halfW - 0.15 && Math.abs(lz) < ob.halfD - 0.15) {
               this.collisionViolations++;
             }
@@ -5476,7 +6455,7 @@
         }
       }
 
-      update(dt) {
+      update(dt, elapsed = 0) {
         // Tick per-story cooldowns
         for (const [k, v] of this.cooldowns.entries()) {
           if (v > 0) this.cooldowns.set(k, Math.max(0, v - dt));
@@ -5487,18 +6466,17 @@
           const v = this.activeVignettes[i];
           v.update(dt);
           if (v.totalTime > 55 && !v.done) {
-            // Hard stuck-state safeguard (should never trigger, tracked in audit)
             this.stuckRecoveries++;
             v._releaseAll();
           }
           if (v.done) {
             this.completedCounts[v.type] = (this.completedCounts[v.type] || 0) + 1;
-            this.cooldowns.set(v.type, 5.5 + this.rng() * 5.5);
+            this.cooldowns.set(v.type, 5.0 + this.rng() * 5.0);
             this.activeVignettes.splice(i, 1);
           }
         }
 
-        // Staggered overlapping launch: keep 2–3 distinct vignettes active with natural breathing room
+        // Staggered overlapping launch: keep 2–3 distinct non-clashing vignettes active!
         this.nextLaunchTimer -= dt;
         const targetConcurrent = 3;
         if (this.nextLaunchTimer <= 0 && this.activeVignettes.length < targetConcurrent) {
@@ -5507,8 +6485,10 @@
             const idx = (this.launchCursor + attempt) % this.vignetteFactories.length;
             const entry = this.vignetteFactories[idx];
             const alreadyRunning = this.activeVignettes.some((a) => a.type === entry.type);
+            const zoneConflict = entry.zone && this.activeVignettes.some((a) => a.zone === entry.zone);
+            const paddockConflict = entry.usesPaddock && this.activeVignettes.some((a) => a.usesPaddock);
             const cooling = (this.cooldowns.get(entry.type) || 0) > 0;
-            if (alreadyRunning || cooling) continue;
+            if (alreadyRunning || zoneConflict || paddockConflict || cooling) continue;
 
             const instance = new entry.ctor(this);
             if (instance.tryStart()) {
@@ -5518,15 +6498,22 @@
               break;
             }
           }
-          this.nextLaunchTimer = launched ? (3.2 + this.rng() * 3.0) : 1.5;
+          this.nextLaunchTimer = launched ? (2.8 + this.rng() * 2.6) : 1.2;
         }
 
-        // Update pooled elves & parabolic snowballs
+        // Update pooled elves, Yeti, runaway reindeer, snowballs & carol music notes
         for (const elf of this.elfPool) {
           elf.updateAnimation(dt);
         }
+        this.snowMonster.update(dt);
+        this.runawayReindeer.update(dt);
         this.snowballs.update(dt);
+        this.musicNotes.update(dt, elapsed);
         this._checkBuildingClipping();
+      }
+
+      setViewportScale(scale) {
+        this.musicNotes.setViewportScale(scale);
       }
 
       getSummary() {
@@ -5708,7 +6695,7 @@
         let totalSmokeSamples = 0;
 
         const dt = 1 / 30; // 30 FPS Chromecast step budget
-        const steps = 150 * 30; // 150 virtual seconds
+        const steps = 210 * 30; // 210 virtual seconds to verify all 7 vignettes & 4 Santa flybys!
         let simT = 0;
         const projVec = new THREE.Vector3();
 
@@ -5752,8 +6739,11 @@
           Math.abs(triggers[2] - 135.0) < 0.05;
 
         const doorActivationsTotal = [...app.village.doorways.values()].reduce((s, d) => s + d.activations, 0);
-        const allFourVignettesRan =
+        const allSevenVignettesRan =
           elfSummary.completedCounts.SnowballFight >= 1 &&
+          elfSummary.completedCounts.SnowMonsterChase >= 1 &&
+          elfSummary.completedCounts.CarolSingers >= 1 &&
+          elfSummary.completedCounts.RunawayReindeer >= 1 &&
           elfSummary.completedCounts.FeedReindeer >= 1 &&
           elfSummary.completedCounts.BuildSnowman >= 1 &&
           elfSummary.completedCounts.GiftDelivery >= 1;
@@ -5770,7 +6760,7 @@
             trainMovedSmoothly: Math.abs(app.train.progress - initTrainU) > 0.01,
             cameraDriftedSmoothly: maxCamDisplacement > 1.2,
             smokeAndSteamActive: totalSmokeSamples > 100,
-            allFourElfVignettesCompleted: allFourVignettesRan,
+            allSevenVignettesCompleted: allSevenVignettesRan,
             vignettesOverlappedNaturally: maxConcurrentVignettes >= 2 && maxConcurrentVignettes <= 3,
             doorsOpenedAndClosed: doorActivationsTotal >= 6,
             snowmanResetCleanly: elfSummary.snowmanResets >= 1,
@@ -5889,6 +6879,7 @@
           }),
           runVerification: () => this.verifier.runFullAudit(),
           triggerSantaFlyby: () => this.santa.triggerFlyby(this.simElapsed, true),
+          triggerVignette: (type) => this.elfScheduler.triggerNow(type),
           toggleOverlay: () => this.verifier.setVisible(!this.verifier.visible)
         };
 
@@ -5983,10 +6974,11 @@
         // Santa's 45-second flyby controller
         this.santa = new SantaFlybyController(this.scene, this.mats, this.textures.textures);
 
-        // Dynamic Elf Vignette Scheduler & Pooled Elf FSM
+        // Dynamic Elf Vignette Scheduler & Pooled Elf FSM (7 rotating stories!)
         this.elfScheduler = new ElfStoryScheduler(
           this.scene,
           this.mats,
+          this.textures.textures,
           this.village,
           this.townSquare,
           this.paddock,
@@ -6013,6 +7005,7 @@
         this.townSquare.setViewportScale(scale);
         this.particles.setViewportScale(scale);
         this.santa.setViewportScale(scale);
+        this.elfScheduler.setViewportScale(scale);
       }
 
       _stepAdaptiveWatchdog(rawDt) {
@@ -6081,7 +7074,7 @@
         this.train.update(dt);
         this.particles.update(dt, elapsed);
         this.santa.update(dt, elapsed);
-        this.elfScheduler.update(dt);
+        this.elfScheduler.update(dt, elapsed);
         this.cameraRig.update(dt, elapsed);
       }
 
