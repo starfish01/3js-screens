@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<!-- Alpine Christmas Wonderland — v1.2.0 -->
+<!-- Alpine Christmas Wonderland — v1.3.0 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="version" content="1.2.0" />
-  <title>Alpine Christmas Wonderland v1.2.0 — Living Diorama</title>
+  <meta name="version" content="1.3.0" />
+  <title>Alpine Christmas Wonderland v1.3.0 — Living Diorama</title>
   <style>
     * {
       box-sizing: border-box;
@@ -201,15 +201,15 @@
   <div id="loading-screen">
     <div class="loader-ring"></div>
     <div class="loader-label">Alpine Christmas Wonderland</div>
-    <div class="loader-version" id="loader-version">v1.2.0</div>
+    <div class="loader-version" id="loader-version">v1.3.0</div>
   </div>
 
-  <div id="version-badge" aria-hidden="true">v1.2.0</div>
+  <div id="version-badge" aria-hidden="true">v1.3.0</div>
 
   <!-- Hidden during Chromecast playback; opens only via V key or window.__runVerification() -->
   <div id="verify-overlay" aria-live="polite">
     <div class="v-title">
-      <span>Verification · v1.2.0</span>
+      <span>Verification · v1.3.0</span>
       <span id="v-fps-label">-- FPS</span>
     </div>
     <div class="v-bar"><div class="v-bar-fill" id="v-bar-fill"></div></div>
@@ -225,7 +225,7 @@
     import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
     import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-    const SCENE_VERSION = '1.2.0';
+    const SCENE_VERSION = '1.3.0';
     window.__SCENE_VERSION = SCENE_VERSION;
 
     /* =========================================================================
@@ -236,6 +236,9 @@
     function detectQualityProfile() {
       const params = new URLSearchParams(window.location.search);
       const forced = (params.get('quality') || '').toLowerCase();
+      const forcedRes = parseInt(params.get('res') || '0', 10);
+      const forcedAA = params.get('aa');
+      const showStats = params.get('stats') === '1';
       const ua = navigator.userAgent || '';
       const isCastUA = /CrKey|Chromecast|GoogleTV|Android TV|AFT[A-Z0-9]|BRAVIA|SmartTV|Tizen|Web0S|MiBOX|SHIELD/i.test(ua);
       const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
@@ -277,16 +280,22 @@
       else if (isMobileUA || isMidGPU) tier = 'medium';
 
       if (tier === 'cast') {
+        // Default 1600x900 MSAA: 31% fewer samples than 1080p MSAA on 2-core Mali-G31 while staying razor-sharp on 65" TVs
+        // Optional query overrides: ?res=720|900|1080 and ?aa=0|1 and ?stats=1
+        const resH = (forcedRes === 720 || forcedRes === 900 || forcedRes === 1080) ? forcedRes : 900;
+        const resW = Math.round(resH * 16 / 9);
+        const useAA = forcedAA === '0' ? false : (forcedAA === '1' ? true : true);
         return {
           tier: 'cast',
           gpuRenderer,
           isCastUA,
+          showStats,
           supportsHalfFloatRT,
-          maxPointSize: Math.min(maxPointSize, 42),
-          maxWidth: 1920,
-          maxHeight: 1080,
+          maxPointSize: Math.min(maxPointSize, 36),
+          maxWidth: resW,
+          maxHeight: resH,
           maxPixelRatio: 2.0,
-          antialias: true,
+          antialias: useAA,
           useBloom: false,
           useGlowHalos: true,
           usePMREM: false,
@@ -298,34 +307,34 @@
           fullLighting: false,
           textureSize: 512,
           skipBumpMaps: true,
-          maxAnisotropy: 4,
-          terrainSegments: 76,
-          snowCount: 1350,
-          snowSizeBoost: 1.12,
-          spindriftCount: 80,
-          starCount: 700,
-          smokeMaxPuffs: 90,
-          sparkleMax: 110,
-          forestTrees: 135,
-          rockCount: 16,
-          rockDetail: 1,
-          cragCount: 15,
-          cragPines: 18,
-          cliffSpireSegs: [12, 7],
-          cliffRibSegs: [10, 6],
-          cliffSnowSegs: [10, 5],
-          cliffSpireSnowSegs: [12, 4],
-          browDetail: 2,
-          railSegs: 150,
-          tieSpacing: 1.08,
-          viaductSegs: 16,
-          tunnelSegs: 16,
-          tunnelRidge: [24, 16],
-          caneSegs: [12, 6],
-          snowmanSegs: 9,
-          cottageRoofSubdiv: [4, 1, 5],
+          maxAnisotropy: 2,
+          terrainSegments: 64,
+          snowCount: 850,
+          snowSizeBoost: 1.2,
+          spindriftCount: 0,
+          starCount: 550,
+          smokeMaxPuffs: 55,
+          sparkleMax: 75,
+          forestTrees: 105,
+          rockCount: 12,
+          rockDetail: 0,
+          cragCount: 11,
+          cragPines: 14,
+          cliffSpireSegs: [9, 5],
+          cliffRibSegs: [8, 4],
+          cliffSnowSegs: [8, 4],
+          cliffSpireSnowSegs: [9, 3],
+          browDetail: 1,
+          railSegs: 110,
+          tieSpacing: 1.28,
+          viaductSegs: 14,
+          tunnelSegs: 14,
+          tunnelRidge: [20, 12],
+          caneSegs: [8, 5],
+          snowmanSegs: 8,
+          cottageRoofSubdiv: [2, 1, 3],
           simpleElves: true,
-          auroraSegs: [36, 5],
+          auroraSegs: [28, 4],
           exposure: 1.18
         };
       }
@@ -334,6 +343,7 @@
           tier: 'medium',
           gpuRenderer,
           isCastUA,
+          showStats,
           supportsHalfFloatRT,
           maxPointSize: Math.min(maxPointSize, 64),
           maxWidth: 1440,
@@ -386,6 +396,7 @@
         tier: 'high',
         gpuRenderer,
         isCastUA,
+        showStats,
         supportsHalfFloatRT,
         maxPointSize: Math.min(maxPointSize, 110),
         maxWidth: 3840,
@@ -544,8 +555,8 @@
         if (!g.attributes.normal) g.computeVertexNormals();
         const count = g.attributes.position.count;
         totalVerts += count;
-        col.setHex(p.color);
-        prepared.push({ g, count, r: col.r, gC: col.g, b: col.b });
+        col.setHex(p.color !== undefined ? p.color : 0xffffff);
+        prepared.push({ g, count, r: col.r, gC: col.g, b: col.b, useVCol: Boolean(p.useVertexColors && g.attributes.color) });
       }
       const positions = new Float32Array(totalVerts * 3);
       const normals = new Float32Array(totalVerts * 3);
@@ -555,9 +566,13 @@
         const item = prepared[i];
         positions.set(item.g.attributes.position.array, offset * 3);
         normals.set(item.g.attributes.normal.array, offset * 3);
-        for (let k = 0; k < item.count; k++) {
-          const ci = (offset + k) * 3;
-          colors[ci] = item.r; colors[ci + 1] = item.gC; colors[ci + 2] = item.b;
+        if (item.useVCol) {
+          colors.set(item.g.attributes.color.array, offset * 3);
+        } else {
+          for (let k = 0; k < item.count; k++) {
+            const ci = (offset + k) * 3;
+            colors[ci] = item.r; colors[ci + 1] = item.gC; colors[ci + 2] = item.b;
+          }
         }
         offset += item.count;
         item.g.dispose();
@@ -584,22 +599,29 @@
         return false;
       };
 
-      const isCastMergeableSolid = (mat) => {
+      const isCastUnmappedLambert = (mat) => {
         if (!QUALITY.useLambert || !mat || !mat.isMeshLambertMaterial) return false;
-        if (mat.map || mat.emissiveMap || mat.transparent || mat.vertexColors || mat.flatShading) return false;
+        if (mat.map || mat.emissiveMap || mat.transparent) return false;
         if (mat.side && mat.side !== THREE.FrontSide) return false;
-        if (mat.customProgramCacheKey && mat.customProgramCacheKey() !== '') return false;
-        const emI = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1;
-        const emSum = mat.emissive ? (mat.emissive.r + mat.emissive.g + mat.emissive.b) * emI : 0;
-        return emSum <= 0.75;
-      };
-      const isCastMergeableBasic = (mat) => {
-        if (!QUALITY.useLambert || !mat || !mat.isMeshBasicMaterial) return false;
-        if (mat.map || mat.transparent || mat.vertexColors) return false;
-        if (mat.side && mat.side !== THREE.FrontSide) return false;
+        if (mat.userData && mat.userData.customSnowShader) return false;
         return true;
       };
+      const getEmissiveSum = (mat) => {
+        const emI = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1;
+        return mat.emissive ? (mat.emissive.r + mat.emissive.g + mat.emissive.b) * emI : 0;
+      };
+      const isCastMergeableSolid = (mat) => isCastUnmappedLambert(mat) && !mat.flatShading && getEmissiveSum(mat) <= 0.75;
+      const isCastMergeableFlat = (mat) => isCastUnmappedLambert(mat) && Boolean(mat.flatShading) && getEmissiveSum(mat) <= 0.75;
+      const isCastMergeableBasic = (mat) => {
+        if (!QUALITY.useLambert || !mat) return false;
+        if (mat.map || mat.emissiveMap || mat.transparent) return false;
+        if (mat.side && mat.side !== THREE.FrontSide) return false;
+        if (mat.isMeshBasicMaterial) return true;
+        // High-emissive unmapped opaque Lambert (lamps, lanterns, glowing train windows, beacons) merges directly into 1 unlit vertex-colored batch!
+        return isCastUnmappedLambert(mat) && getEmissiveSum(mat) > 0.75;
+      };
       let castSolidMat = null;
+      let castFlatMat = null;
       let castBasicMat = null;
 
       const buckets = new Map();
@@ -620,9 +642,11 @@
           return;
         }
         const mergeSolid = isCastMergeableSolid(child.material);
-        const mergeBasic = !mergeSolid && isCastMergeableBasic(child.material);
-        const hasUv = (mergeSolid || mergeBasic) ? false : Boolean(geo.attributes.uv);
-        const hasCol = (mergeSolid || mergeBasic) ? true : Boolean(geo.attributes.color);
+        const mergeFlat = !mergeSolid && isCastMergeableFlat(child.material);
+        const mergeBasic = !mergeSolid && !mergeFlat && isCastMergeableBasic(child.material);
+        const mergeAnyCast = mergeSolid || mergeFlat || mergeBasic;
+        const hasUv = mergeAnyCast ? false : Boolean(geo.attributes.uv);
+        const hasCol = mergeAnyCast ? true : Boolean(geo.attributes.color);
         const cSh = QUALITY.shadows && child.castShadow ? 1 : 0;
         const rSh = QUALITY.shadows && child.receiveShadow ? 1 : 0;
         let bucketMat = child.material;
@@ -631,6 +655,10 @@
           if (!castSolidMat) castSolidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
           bucketMat = castSolidMat;
           matKey = 'CAST_SOLID';
+        } else if (mergeFlat) {
+          if (!castFlatMat) castFlatMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+          bucketMat = castFlatMat;
+          matKey = 'CAST_FLAT';
         } else if (mergeBasic) {
           if (!castBasicMat) castBasicMat = new THREE.MeshBasicMaterial({ vertexColors: true });
           bucketMat = castBasicMat;
@@ -639,7 +667,7 @@
         const key = `${matKey}_${hasUv ? 1 : 0}_${hasCol ? 1 : 0}_${cSh}_${rSh}`;
         let b = buckets.get(key);
         if (!b) {
-          b = { material: bucketMat, hasUv, hasCol, castShadow: Boolean(cSh), receiveShadow: Boolean(rSh), bakeColor: mergeSolid || mergeBasic, items: [] };
+          b = { material: bucketMat, hasUv, hasCol, castShadow: Boolean(cSh), receiveShadow: Boolean(rSh), bakeColor: mergeAnyCast, isEmissiveBucket: mergeBasic, items: [] };
           buckets.set(key, b);
         }
         b.items.push(child);
@@ -663,16 +691,24 @@
           const count = g.attributes.position.count;
           totalVerts += count;
           let r = 1, gC = 1, bC = 1;
+          const srcHasCol = Boolean(m.material.vertexColors && g.attributes.color);
           if (b.bakeColor) {
             tmpCol.copy(m.material.color);
-            if (m.material.emissive && (m.material.emissive.r + m.material.emissive.g + m.material.emissive.b) > 0.01) {
-              tmpCol.r = Math.min(1, tmpCol.r * 1.12);
-              tmpCol.g = Math.min(1, tmpCol.g * 1.12);
-              tmpCol.b = Math.min(1, tmpCol.b * 1.12);
+            if (b.isEmissiveBucket && m.material.isMeshLambertMaterial && m.material.emissive) {
+              const emI = Math.min(m.material.emissiveIntensity !== undefined ? m.material.emissiveIntensity : 1, 3.2);
+              const boost = Math.min(1.65, 0.55 + emI * 0.32);
+              tmpCol.r = Math.min(1.8, tmpCol.r * 0.35 + m.material.emissive.r * boost);
+              tmpCol.g = Math.min(1.8, tmpCol.g * 0.35 + m.material.emissive.g * boost);
+              tmpCol.b = Math.min(1.8, tmpCol.b * 0.35 + m.material.emissive.b * boost);
+            } else if (m.material.emissive && (m.material.emissive.r + m.material.emissive.g + m.material.emissive.b) > 0.01) {
+              const emI = m.material.emissiveIntensity !== undefined ? m.material.emissiveIntensity : 1;
+              tmpCol.r = Math.min(1.25, tmpCol.r + m.material.emissive.r * emI * 0.45);
+              tmpCol.g = Math.min(1.25, tmpCol.g + m.material.emissive.g * emI * 0.45);
+              tmpCol.b = Math.min(1.25, tmpCol.b + m.material.emissive.b * emI * 0.45);
             }
             r = tmpCol.r; gC = tmpCol.g; bC = tmpCol.b;
           }
-          parts.push({ g, count, r, gC, bC });
+          parts.push({ g, count, r, gC, bC, srcHasCol });
           toRemove.push(m);
           removedGeos.add(m.geometry);
         }
@@ -688,9 +724,17 @@
           if (uv) uv.set(p.g.attributes.uv.array, off * 2);
           if (col) {
             if (b.bakeColor) {
-              for (let k = 0; k < p.count; k++) {
-                const ci = (off + k) * 3;
-                col[ci] = p.r; col[ci + 1] = p.gC; col[ci + 2] = p.bC;
+              if (p.srcHasCol) {
+                const src = p.g.attributes.color.array;
+                for (let k = 0; k < p.count; k++) {
+                  const si = k * 3, ci = (off + k) * 3;
+                  col[ci] = src[si] * p.r; col[ci + 1] = src[si + 1] * p.gC; col[ci + 2] = src[si + 2] * p.bC;
+                }
+              } else {
+                for (let k = 0; k < p.count; k++) {
+                  const ci = (off + k) * 3;
+                  col[ci] = p.r; col[ci + 1] = p.gC; col[ci + 2] = p.bC;
+                }
               }
             } else {
               col.set(p.g.attributes.color.array, off * 3);
@@ -780,6 +824,8 @@
         uSnowTime: { value: 0 }
       },
       enhance(material, { isTerrain = false, sparkleStrength = 1.35, rippleStrength = 1.0 } = {}) {
+        material.userData = material.userData || {};
+        material.userData.customSnowShader = true;
         if (QUALITY.lightweightSnowShader) {
           // Chromecast / Mali-G31 1080p-fast snow shader: computes frost rim per-VERTEX so 1.4M snow pixels stay ultra-cheap!
           material.customProgramCacheKey = () => `living-snow-cast-${isTerrain ? 'terrain' : 'prop'}`;
@@ -972,7 +1018,8 @@
         tex.wrapT = wrap;
         tex.repeat.set(repeatX, repeatY);
         tex.generateMipmaps = true;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        // Bilinear mipmaps on Cast cut Mali-G31 texture-unit taps in half while keeping crisp 512px textures!
+        tex.minFilter = QUALITY.tier === 'cast' ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
         tex.magFilter = THREE.LinearFilter;
         tex.anisotropy = this.anisotropy;
         tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -1416,7 +1463,7 @@
       auditTextures() {
         let mipmapped = 0, anisotropic = 0;
         for (const t of this.registry) {
-          if (t.generateMipmaps && t.minFilter === THREE.LinearMipmapLinearFilter) mipmapped++;
+          if (t.generateMipmaps && (t.minFilter === THREE.LinearMipmapLinearFilter || t.minFilter === THREE.LinearMipmapNearestFilter)) mipmapped++;
           if (t.anisotropy >= 2) anisotropic++;
         }
         return { total: this.registry.length, mipmapped, anisotropic, maxAnisotropyUsed: this.anisotropy };
@@ -1793,14 +1840,11 @@
           this.leftOverlookLight.position.set(-24.2, 8.2, 2.8);
           this.scene.add(this.leftOverlookLight);
         } else {
-          // Consolidated 2-PointLight warm village lighting for Chromecast/mobile (65% cheaper fragment shading!)
-          this.villageHeartLight = new THREE.PointLight(0xffaa4d, 54, 52, 1.42);
-          this.villageHeartLight.position.set(1.5, 7.2, 1.5);
+          // Single broad warm village PointLight on Cast (cuts expensive per-fragment point-light math in half across every pixel!)
+          this.villageHeartLight = new THREE.PointLight(0xffaa4d, 64, 62, 1.32);
+          this.villageHeartLight.position.set(-5.0, 8.2, 4.5);
           this.scene.add(this.villageHeartLight);
-
-          this.leftFestivalLight = new THREE.PointLight(0xffb255, 46, 42, 1.42);
-          this.leftFestivalLight.position.set(-19.0, 6.8, 9.5);
-          this.scene.add(this.leftFestivalLight);
+          this.leftFestivalLight = null;
           this.bakeryLight = null;
         }
       }
@@ -2050,7 +2094,7 @@
           this.auroraMaterials[i].uniforms.uIntensity.value = auroraLevel;
         }
         // Subtle cozy hearth breathing on village lights
-        const heartBase = QUALITY.fullLighting ? 37 : 52;
+        const heartBase = QUALITY.fullLighting ? 37 : 62;
         this.villageHeartLight.intensity = heartBase + Math.sin(elapsed * 2.3) * 2.5 + Math.sin(elapsed * 5.7) * 1.1;
         if (this.bakeryLight) this.bakeryLight.intensity = 21 + Math.sin(elapsed * 3.1 + 1.2) * 1.5;
       }
@@ -2065,6 +2109,10 @@
         this.scene = scene;
         this.textures = textures;
         this.glowHaloPoints = [];
+        this._heightGrid = null;
+        this._heightGridSegs = 0;
+        this._useHeightCache = false;
+        this.infraRoot = new THREE.Group();
 
         this._buildTrackSpline();
         this._buildSledHillSpline();
@@ -2074,6 +2122,12 @@
         this._buildTrackInfrastructure();
         this._buildStoneViaduct();
         this._buildMountainTunnel();
+        batchStaticMeshes(this.infraRoot);
+        this.scene.add(this.infraRoot);
+      }
+
+      enableHeightCache() {
+        if (this._heightGrid) this._useHeightCache = true;
       }
 
       _buildTrackSpline() {
@@ -2177,6 +2231,21 @@
 
       /** Multi-tiered alpine valley heightfield with sled hill, terraces, brook, pond, ravine & peaks */
       getTerrainHeight(x, z) {
+        if (this._useHeightCache && this._heightGrid) {
+          const segs = this._heightGridSegs;
+          const half = CONFIG.worldSize * 0.5;
+          const invSize = segs / CONFIG.worldSize;
+          const fx = clamp((x + half) * invSize, 0, segs - 1e-4);
+          const fz = clamp((z + half) * invSize, 0, segs - 1e-4);
+          const ix = fx | 0, iz = fz | 0;
+          const tx = fx - ix, tz = fz - iz;
+          const stride = segs + 1;
+          const idx = iz * stride + ix;
+          const g = this._heightGrid;
+          const h0 = g[idx] + (g[idx + 1] - g[idx]) * tx;
+          const h1 = g[idx + stride] + (g[idx + stride + 1] - g[idx + stride]) * tx;
+          return h0 + (h1 - h0) * tz;
+        }
         const r = Math.hypot(x, z);
 
         // 1. Varied Multi-Level Valley Topography (terraced hills, gentle snow mounds, sculpted basins)
@@ -2283,13 +2352,19 @@
       }
 
       _buildTerrainMesh() {
-        const geo = new THREE.PlaneGeometry(CONFIG.worldSize, CONFIG.worldSize, CONFIG.terrainSegments, CONFIG.terrainSegments);
+        const segs = CONFIG.terrainSegments;
+        const geo = new THREE.PlaneGeometry(CONFIG.worldSize, CONFIG.worldSize, segs, segs);
         geo.rotateX(-Math.PI / 2);
 
         const pos = geo.attributes.position;
+        const heightGrid = new Float32Array(pos.count);
         for (let i = 0; i < pos.count; i++) {
-          pos.setY(i, this.getTerrainHeight(pos.getX(i), pos.getZ(i)));
+          const hy = this.getTerrainHeight(pos.getX(i), pos.getZ(i));
+          pos.setY(i, hy);
+          heightGrid[i] = hy;
         }
+        this._heightGrid = heightGrid;
+        this._heightGridSegs = segs;
         geo.computeVertexNormals();
 
         const norm = geo.attributes.normal;
@@ -2374,35 +2449,38 @@
               opacity: 0.92
             });
 
+        const isCast = QUALITY.tier === 'cast';
+        const waterGroup = new THREE.Group();
+
         // 1. Sparkling Frozen Skating Pond
-        const pondGeo = new THREE.CircleGeometry(1, 48);
+        const pondGeo = new THREE.CircleGeometry(1, isCast ? 24 : 48);
         pondGeo.rotateX(-Math.PI / 2);
         const pondMesh = new THREE.Mesh(pondGeo, iceMat);
         pondMesh.scale.set(CONFIG.pondRadiusX * 0.98, 1, CONFIG.pondRadiusZ * 0.98);
         pondMesh.position.set(CONFIG.pondCenter.x, CONFIG.pondSurfaceY, CONFIG.pondCenter.y);
         pondMesh.receiveShadow = true;
-        this.scene.add(pondMesh);
+        waterGroup.add(pondMesh);
 
         // 2. Feeding Icy Village Brook entering the Pond under the Wooden Footbridge
-        const brookGeo = new THREE.PlaneGeometry(2.3, 8.2, 4, 8);
+        const brookGeo = new THREE.PlaneGeometry(2.3, 8.2, isCast ? 2 : 4, isCast ? 4 : 8);
         brookGeo.rotateX(-Math.PI / 2);
         const brookMesh = new THREE.Mesh(brookGeo, iceMat);
         brookMesh.position.set(16.0, -0.14, 5.5);
         brookMesh.rotation.y = Math.atan2(-6.2, 4.6);
         brookMesh.receiveShadow = true;
-        this.scene.add(brookMesh);
+        waterGroup.add(brookMesh);
 
         // 3. Frozen Gorge Stream beneath Stone Viaduct
-        const streamGeo = new THREE.PlaneGeometry(11.5, 70, 4, 24);
+        const streamGeo = new THREE.PlaneGeometry(11.5, 70, isCast ? 2 : 4, isCast ? 8 : 24);
         streamGeo.rotateX(-Math.PI / 2);
         const streamMesh = new THREE.Mesh(streamGeo, iceMat);
         streamMesh.position.set(-51.5, -3.52, 23.0);
         streamMesh.rotation.y = Math.atan2(-56.0, 28.0);
         streamMesh.receiveShadow = true;
-        this.scene.add(streamMesh);
+        waterGroup.add(streamMesh);
 
         // 4. Shimmering Frozen Alpine Waterfall tumbling down the northern mountain cliff!
-        const wfGeo = new THREE.PlaneGeometry(6.8, 19.5, 8, 20);
+        const wfGeo = new THREE.PlaneGeometry(6.8, 19.5, isCast ? 4 : 8, isCast ? 8 : 20);
         const wfPos = wfGeo.attributes.position;
         for (let i = 0; i < wfPos.count; i++) {
           const wy = wfPos.getY(i);
@@ -2438,7 +2516,7 @@
         waterfall.position.set(-22.5, 22.8, -53.2);
         waterfall.rotation.x = -0.26;
         waterfall.rotation.y = 0.22;
-        this.scene.add(waterfall);
+        waterGroup.add(waterfall);
 
         // Second dramatic Glacial Icefall tumbling beside the North-East Crystal Cave cliff!
         const wf2 = new THREE.Mesh(wfGeo, this.waterfallMat);
@@ -2446,7 +2524,10 @@
         wf2.position.set(32.5, 21.5, -48.2);
         wf2.rotation.x = -0.28;
         wf2.rotation.y = -0.35;
-        this.scene.add(wf2);
+        waterGroup.add(wf2);
+
+        batchStaticMeshes(waterGroup);
+        this.scene.add(waterGroup);
       }
 
       /** Adds high-poly sculpted alpine boulders & snowy foothill rocks (deeply rooted on gentle slopes — zero floating!) */
@@ -2497,6 +2578,29 @@
           rocks.push({ x, y, z, sx: rng.range(0.85, 2.0), sy: rng.range(0.55, 1.35), sz: rng.range(0.85, 1.9), ry: rng.range(0, Math.PI * 2) });
         }
 
+        if (QUALITY.tier === 'cast') {
+          const capGeo = new THREE.SphereGeometry(0.84, 6, 4);
+          const mergedRockGeo = mergeColoredParts([
+            { geo: rockGeo, color: 0x485b78 },
+            { geo: capGeo, color: 0xecf4ff, y: 0.48, sx: 0.84, sy: 0.34, sz: 0.84 }
+          ]);
+          capGeo.dispose();
+          rockGeo.dispose();
+          const rockInst = new THREE.InstancedMesh(mergedRockGeo, makeMat({ vertexColors: true, flatShading: true }), rocks.length);
+          const dummy = new THREE.Object3D();
+          for (let i = 0; i < rocks.length; i++) {
+            const r = rocks[i];
+            dummy.position.set(r.x, r.y + r.sy * 0.08, r.z);
+            dummy.rotation.set(0.08, r.ry, 0.06);
+            dummy.scale.set(r.sx, r.sy, r.sz);
+            dummy.updateMatrix();
+            rockInst.setMatrixAt(i, dummy.matrix);
+          }
+          rockInst.instanceMatrix.needsUpdate = true;
+          this.scene.add(rockInst);
+          return;
+        }
+
         const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length);
         const capInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.84, 8, 6), snowMat, rocks.length);
         rockInst.castShadow = true;
@@ -2541,11 +2645,11 @@
           }
           const railCurve = new THREE.CatmullRomCurve3(railPts, true);
           const mesh = new THREE.Mesh(
-            new THREE.TubeGeometry(railCurve, QUALITY.railSegs, 0.055, QUALITY.tier === 'cast' ? 5 : 6, true),
+            new THREE.TubeGeometry(railCurve, QUALITY.railSegs, 0.055, QUALITY.tier === 'cast' ? 4 : 6, true),
             railMat
           );
           mesh.receiveShadow = true;
-          this.scene.add(mesh);
+          this.infraRoot.add(mesh);
         };
         buildRail(-1);
         buildRail(1);
@@ -2662,7 +2766,7 @@
           shape.lineTo(-span * 0.5, -archR - 0.3);
           shape.closePath();
 
-          const archGeo = new THREE.ExtrudeGeometry(shape, { depth: 2.25, bevelEnabled: false, curveSegments: QUALITY.tier === 'cast' ? 8 : 16 });
+          const archGeo = new THREE.ExtrudeGeometry(shape, { depth: 2.25, bevelEnabled: false, curveSegments: QUALITY.tier === 'cast' ? 6 : 16 });
           archGeo.translate(0, 0, -1.125);
           const archMesh = new THREE.Mesh(archGeo, stoneMat);
           archMesh.position.set(mid.x, mid.y - 0.55, mid.z);
@@ -2670,8 +2774,7 @@
           archMesh.castShadow = true; archMesh.receiveShadow = true;
           group.add(archMesh);
         }
-        batchStaticMeshes(group);
-        this.scene.add(group);
+        this.infraRoot.add(group);
       }
 
       _buildMountainTunnel() {
@@ -2709,7 +2812,7 @@
           slice.position.copy(mid);
           slice.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, realUp, tan));
 
-          const archGeo = new THREE.CylinderGeometry(innerRadius, innerRadius, segLen, 16, 1, true, 0, Math.PI);
+          const archGeo = new THREE.CylinderGeometry(innerRadius, innerRadius, segLen, QUALITY.tier === 'cast' ? 10 : 16, 1, true, 0, Math.PI);
           archGeo.rotateZ(Math.PI / 2);
           archGeo.rotateY(Math.PI / 2);
           const archTube = new THREE.Mesh(archGeo, darkLinerMat);
@@ -2828,13 +2931,15 @@
           snowTop.position.set(0, 5.05, 0);
           portal.add(snowTop);
 
-          for (let k = -5; k <= 5; k++) {
-            const ang = Math.PI * 0.5 + k * 0.19;
-            const iLen = 0.35 + (Math.abs(k) % 3) * 0.18;
-            const ic = new THREE.Mesh(new THREE.ConeGeometry(0.055, iLen, 5), icicleMat);
-            ic.rotation.x = Math.PI;
-            ic.position.set(Math.cos(ang) * 2.38, 0.9 + Math.sin(ang) * 2.38 - iLen * 0.45, 0.58);
-            portal.add(ic);
+          if (QUALITY.tier !== 'cast') {
+            for (let k = -5; k <= 5; k++) {
+              const ang = Math.PI * 0.5 + k * 0.19;
+              const iLen = 0.35 + (Math.abs(k) % 3) * 0.18;
+              const ic = new THREE.Mesh(new THREE.ConeGeometry(0.055, iLen, 5), icicleMat);
+              ic.rotation.x = Math.PI;
+              ic.position.set(Math.cos(ang) * 2.38, 0.9 + Math.sin(ang) * 2.38 - iLen * 0.45, 0.58);
+              portal.add(ic);
+            }
           }
 
           for (const side of [-1, 1]) {
@@ -2852,8 +2957,7 @@
 
         buildPortal(startU, true);
         buildPortal(endU, false);
-        batchStaticMeshes(group);
-        this.scene.add(group);
+        this.infraRoot.add(group);
       }
 
       update(elapsed) {
@@ -2902,13 +3006,18 @@
       _initSharedMaterials() {
         const snowRoofMat = makeMat({
           color: 0xeef5ff,
+          emissive: QUALITY.tier === 'cast' ? 0x1a3052 : 0x000000,
+          emissiveIntensity: QUALITY.tier === 'cast' ? 0.34 : 0,
           roughness: 0.78,
           metalness: 0.04,
           bumpMap: this.textures.maps.snowBump,
           bumpScale: 0.16,
           roughnessMap: this.textures.maps.snowRoughness
         });
-        SnowShaderFX.enhance(snowRoofMat, { isTerrain: false, sparkleStrength: 1.25, rippleStrength: 0.68 });
+        // On Cast, plain Lambert snowRoof merges into CAST_SOLID (zero custom fragment shader & zero extra draw calls!)
+        if (QUALITY.tier !== 'cast') {
+          SnowShaderFX.enhance(snowRoofMat, { isTerrain: false, sparkleStrength: 1.25, rippleStrength: 0.68 });
+        }
 
         this._wallMatCache = new Map();
         this._scarfMatCache = new Map();
@@ -3024,7 +3133,7 @@
         this.scene.add(paverInst);
 
         // 3. Continuous Wind-Sculpted Snowbank Collar framing the Frozen Pond (replaces lumpy spheres!)
-        const bankSegs = 64, bankRings = 5;
+        const bankSegs = QUALITY.tier === 'cast' ? 28 : 64, bankRings = QUALITY.tier === 'cast' ? 3 : 5;
         const bPos = [], bUv = [], bIdx = [];
         for (let i = 0; i <= bankSegs; i++) {
           const ang = (i / bankSegs) * Math.PI * 2;
@@ -3076,38 +3185,40 @@
           this.staticRoot.add(rk);
         }
 
-        // 4. Lived-In Recessed Blue-White Snow Footprints & Reindeer Hoofprints
-        const printMat = makeMat({ color: 0xa8c6e8, roughness: 0.92, metalness: 0.0 });
-        const prints = [];
-        const upVec = new THREE.Vector3(0, 1, 0);
-        // Sledders' boot trail climbing up Candy Cane Slope
-        for (let i = 0; i < 24; i++) {
-          const f = i / 23;
-          const sp = this.terrain.sledCurve.getPointAt(f);
-          const st = this.terrain.sledCurve.getTangentAt(f).normalize();
-          const rt = new THREE.Vector3().crossVectors(upVec, st).normalize();
-          const sideStep = (i % 2 === 0 ? -0.14 : 0.14);
-          const fx = sp.x + rt.x * (1.55 + sideStep), fz = sp.z + rt.z * (1.55 + sideStep);
-          prints.push({ x: fx, y: this.terrain.getTerrainHeight(fx, fz) + 0.025, z: fz, ry: Math.atan2(st.x, st.z), s: 1.0 });
+        // 4. Lived-In Recessed Blue-White Snow Footprints & Reindeer Hoofprints (skipped on Cast: 14cm discs invisible from TV distance!)
+        if (QUALITY.tier !== 'cast') {
+          const printMat = makeMat({ color: 0xa8c6e8, roughness: 0.92, metalness: 0.0 });
+          const prints = [];
+          const upVec = new THREE.Vector3(0, 1, 0);
+          // Sledders' boot trail climbing up Candy Cane Slope
+          for (let i = 0; i < 24; i++) {
+            const f = i / 23;
+            const sp = this.terrain.sledCurve.getPointAt(f);
+            const st = this.terrain.sledCurve.getTangentAt(f).normalize();
+            const rt = new THREE.Vector3().crossVectors(upVec, st).normalize();
+            const sideStep = (i % 2 === 0 ? -0.14 : 0.14);
+            const fx = sp.x + rt.x * (1.55 + sideStep), fz = sp.z + rt.z * (1.55 + sideStep);
+            prints.push({ x: fx, y: this.terrain.getTerrainHeight(fx, fz) + 0.025, z: fz, ry: Math.atan2(st.x, st.z), s: 1.0 });
+          }
+          // Reindeer hoofprints scattered inside the Paddock near the hay trough
+          for (let i = 0; i < 36; i++) {
+            const a = rng.range(0, Math.PI * 2), d = rng.range(0.6, 4.4);
+            const hx = CONFIG.paddockCenter.x + Math.cos(a) * d;
+            const hz = CONFIG.paddockCenter.y + Math.sin(a) * d * 0.85;
+            prints.push({ x: hx, y: this.terrain.getTerrainHeight(hx, hz) + 0.02, z: hz, ry: rng.range(0, Math.PI * 2), s: 0.72 });
+          }
+          const printInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.16, 0.03, 7), printMat, prints.length);
+          for (let i = 0; i < prints.length; i++) {
+            const pr = prints[i];
+            dummy.position.set(pr.x, pr.y, pr.z);
+            dummy.rotation.set(0, pr.ry, 0);
+            dummy.scale.set(pr.s, 1, pr.s * 1.45);
+            dummy.updateMatrix();
+            printInst.setMatrixAt(i, dummy.matrix);
+          }
+          printInst.instanceMatrix.needsUpdate = true;
+          this.scene.add(printInst);
         }
-        // Reindeer hoofprints scattered inside the Paddock near the hay trough
-        for (let i = 0; i < 36; i++) {
-          const a = rng.range(0, Math.PI * 2), d = rng.range(0.6, 4.4);
-          const hx = CONFIG.paddockCenter.x + Math.cos(a) * d;
-          const hz = CONFIG.paddockCenter.y + Math.sin(a) * d * 0.85;
-          prints.push({ x: hx, y: this.terrain.getTerrainHeight(hx, hz) + 0.02, z: hz, ry: rng.range(0, Math.PI * 2), s: 0.72 });
-        }
-        const printInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.16, 0.03, 7), printMat, prints.length);
-        for (let i = 0; i < prints.length; i++) {
-          const pr = prints[i];
-          dummy.position.set(pr.x, pr.y, pr.z);
-          dummy.rotation.set(0, pr.ry, 0);
-          dummy.scale.set(pr.s, 1, pr.s * 1.45);
-          dummy.updateMatrix();
-          printInst.setMatrixAt(i, dummy.matrix);
-        }
-        printInst.instanceMatrix.needsUpdate = true;
-        this.scene.add(printInst);
       }
 
       /** Builds rustic snow-capped low Cobblestone Walls lining walkways & a cozy Wooden Brook Footbridge */
@@ -3397,7 +3508,8 @@
           g.add(snowPad);
         }
 
-        const ridgeSnow = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, rd + 0.18, 8), this.mats.snowRoof);
+        const isCast = QUALITY.tier === 'cast';
+        const ridgeSnow = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, rd + 0.18, isCast ? 5 : 8), this.mats.snowRoof);
         ridgeSnow.rotation.x = Math.PI / 2;
         ridgeSnow.position.set(0, roofBaseY + roofH + 0.15, 0);
         g.add(ridgeSnow);
@@ -3439,14 +3551,16 @@
           g.add(bal);
         }
 
-        // Sparkling crystal icicles hanging organically along front eaves
-        for (let ix = -Math.floor(rw * 0.44); ix <= Math.floor(rw * 0.44); ix += 0.68) {
-          const iLen = 0.24 + Math.abs(Math.sin(ix * 6.7 + x)) * 0.28;
-          const ic = new THREE.Mesh(new THREE.ConeGeometry(0.038, iLen, 5), this.mats.icicle);
-          ic.rotation.x = Math.PI;
-          const yEave = roofBaseY + roofH - (Math.abs(ix) / (rw * 0.5)) * roofH - 0.1;
-          ic.position.set(ix, yEave - iLen * 0.45, rd * 0.49);
-          g.add(ic);
+        // Sparkling crystal icicles hanging organically along front eaves (skipped on Cast — invisible thin 4cm cones at TV distance!)
+        if (!isCast) {
+          for (let ix = -Math.floor(rw * 0.44); ix <= Math.floor(rw * 0.44); ix += 0.68) {
+            const iLen = 0.24 + Math.abs(Math.sin(ix * 6.7 + x)) * 0.28;
+            const ic = new THREE.Mesh(new THREE.ConeGeometry(0.038, iLen, 5), this.mats.icicle);
+            ic.rotation.x = Math.PI;
+            const yEave = roofBaseY + roofH - (Math.abs(ix) / (rw * 0.5)) * roofH - 0.1;
+            ic.position.set(ix, yEave - iLen * 0.45, rd * 0.49);
+            g.add(ic);
+          }
         }
 
         // Recessed 3D Windows with raised timber frames, paneled shutters, flowerboxes & bright red holly berries
@@ -3461,10 +3575,12 @@
           const sillGreen = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.22, 0.14, 0.2), this.mats.hollyGreen);
           sillGreen.position.set(0, -wh * 0.5 + 0.05, 0.14);
           wg.add(frameBack, pane, sill, sillGreen);
-          for (const bx of [-0.28, 0, 0.28]) {
-            const berry = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), this.mats.festiveRed);
-            berry.position.set(bx, -wh * 0.5 + 0.09, 0.24);
-            wg.add(berry);
+          if (!isCast) {
+            for (const bx of [-0.28, 0, 0.28]) {
+              const berry = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), this.mats.festiveRed);
+              berry.position.set(bx, -wh * 0.5 + 0.09, 0.24);
+              wg.add(berry);
+            }
           }
           for (const s of [-1, 1]) {
             const sh = new THREE.Mesh(new THREE.BoxGeometry(0.28, wh + 0.08, 0.08), this.mats.festiveRed);
@@ -3485,7 +3601,7 @@
         door.position.set(0, 1.44, depth * 0.5 + 0.03);
         const doorTrim = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.18, 0.22), this.mats.wood);
         doorTrim.position.set(0, 2.52, depth * 0.5 + 0.06);
-        const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, 8, 16), this.mats.hollyGreen);
+        const wreath = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.09, isCast ? 5 : 8, isCast ? 9 : 16), this.mats.hollyGreen);
         wreath.position.set(0, 1.84, depth * 0.5 + 0.14);
         const bow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.09), this.mats.festiveRed);
         bow.position.set(0, 1.54, depth * 0.5 + 0.18);
@@ -3521,8 +3637,8 @@
         }
 
         // Festive Evergreen Garland Swag + Colorful Glowing Roofline Lights along front gable!
-        const eaveBulbs = 13;
-        const bulbGeo = new THREE.SphereGeometry(0.085, 6, 6);
+        const eaveBulbs = isCast ? 9 : 13;
+        const bulbGeo = new THREE.SphereGeometry(0.085, isCast ? 4 : 6, isCast ? 4 : 6);
         const roofLightsGroup = new THREE.Group();
         for (let b = 0; b < eaveBulbs; b++) {
           const f = b / (eaveBulbs - 1);
@@ -3531,7 +3647,7 @@
           const bulb = new THREE.Mesh(bulbGeo, this.mats.eaveBulbs[b % this.mats.eaveBulbs.length]);
           bulb.position.set(bx, by, rd * 0.5 + 0.06);
           roofLightsGroup.add(bulb);
-          if (b % 2 === 1) {
+          if (!isCast && b % 2 === 1) {
             const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), this.mats.hollyGreen);
             tuft.position.set(bx, by + 0.08, rd * 0.5 + 0.02);
             g.add(tuft);
@@ -3541,7 +3657,7 @@
         g.add(roofLightsGroup);
 
         // Stacked firewood pile + cozy wooden barrel beside cottage
-        if (hasFirewood) {
+        if (hasFirewood && !isCast) {
           const logGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.66, 6);
           logGeo.rotateX(Math.PI / 2);
           for (let row = 0; row < 3; row++) {
@@ -4282,6 +4398,33 @@
 
         const caneInst = new THREE.InstancedMesh(caneGeo, this.mats.candyCaneGlow, placements.length);
         caneInst.castShadow = true;
+        const dummy = new THREE.Object3D();
+        if (QUALITY.tier === 'cast') {
+          const bowGeo = new THREE.TorusGeometry(0.24, 0.075, 4, 8);
+          bowGeo.rotateX(Math.PI / 2);
+          bowGeo.translate(0, 1.48, 0);
+          const berryGeo = new THREE.SphereGeometry(0.095, 5, 4);
+          berryGeo.translate(0.18, 1.5, 0.16);
+          const trimGeo = mergeColoredParts([
+            { geo: bowGeo, color: 0x1a5634 },
+            { geo: berryGeo, color: 0xc92534 }
+          ]);
+          bowGeo.dispose(); berryGeo.dispose();
+          const trimInst = new THREE.InstancedMesh(trimGeo, makeMat({ vertexColors: true }), placements.length);
+          for (let i = 0; i < placements.length; i++) {
+            const c = placements[i];
+            dummy.position.set(c.x, c.y - 0.12, c.z);
+            dummy.rotation.set(c.tilt, c.rotY, c.tilt * 0.55);
+            dummy.scale.setScalar(c.scale);
+            dummy.updateMatrix();
+            caneInst.setMatrixAt(i, dummy.matrix);
+            trimInst.setMatrixAt(i, dummy.matrix);
+          }
+          caneInst.instanceMatrix.needsUpdate = true;
+          trimInst.instanceMatrix.needsUpdate = true;
+          this.scene.add(caneInst, trimInst);
+          return;
+        }
         // Instanced Emerald Holly Ribbon Bows & Bright Red Berries tied around every candy cane neck!
         const bowGeo = new THREE.TorusGeometry(0.24, 0.075, 6, 12);
         bowGeo.rotateX(Math.PI / 2);
@@ -4291,7 +4434,6 @@
         berryGeo.translate(0.18, 1.5, 0.16);
         const berryInst = new THREE.InstancedMesh(berryGeo, this.mats.festiveRed, placements.length);
 
-        const dummy = new THREE.Object3D();
         for (let i = 0; i < placements.length; i++) {
           const c = placements[i];
           dummy.position.set(c.x, c.y - 0.12, c.z);
@@ -4628,7 +4770,7 @@
 
         // Helper: create organically scalloped bough cone (star-fluted evergreen silhouette!)
         const makeScallopedCone = (r, h, lobes = 7, yOff = 0) => {
-          const useLobes = QUALITY.tier === 'cast' ? Math.max(5, lobes - 2) : lobes;
+          const useLobes = QUALITY.tier === 'cast' ? 4 : lobes;
           const g = new THREE.ConeGeometry(r, h, useLobes * 2, QUALITY.tier === 'cast' ? 1 : 2);
           const pos = g.attributes.position;
           for (let i = 0; i < pos.count; i++) {
@@ -4650,11 +4792,11 @@
           // Chromecast fast forest: 1 merged vertex-colored InstancedMesh per tree archetype (5 draws total instead of 21!)
           const treeMat = makeMat({ vertexColors: true });
           const spruceGeo = mergeColoredParts([
-            { geo: new THREE.CylinderGeometry(0.16, 0.32, 2.2, 5), color: 0x3b2618, y: 0.45 },
-            { geo: makeScallopedCone(1.85, 2.3, 5, 2.05), color: 0x164a30 },
-            { geo: makeScallopedCone(1.42, 2.1, 5, 3.35), color: 0x1c593b },
-            { geo: makeScallopedCone(0.95, 1.85, 5, 4.55), color: 0x226845 },
-            { geo: makeScallopedCone(0.88, 1.05, 5, 4.95), color: 0xeef5ff }
+            { geo: new THREE.CylinderGeometry(0.16, 0.32, 2.2, 4), color: 0x3b2618, y: 0.45 },
+            { geo: makeScallopedCone(1.85, 2.3, 4, 2.05), color: 0x164a30 },
+            { geo: makeScallopedCone(1.42, 2.1, 4, 3.35), color: 0x1c593b },
+            { geo: makeScallopedCone(0.95, 1.85, 4, 4.55), color: 0x226845 },
+            { geo: makeScallopedCone(0.88, 1.05, 4, 4.95), color: 0xeef5ff }
           ]);
           const spInst = new THREE.InstancedMesh(spruceGeo, treeMat, spruces.length);
           for (let i = 0; i < spruces.length; i++) {
@@ -4665,11 +4807,11 @@
           spInst.instanceMatrix.needsUpdate = true;
 
           const firGeo = mergeColoredParts([
-            { geo: new THREE.CylinderGeometry(0.12, 0.26, 2.6, 5), color: 0x3b2618, y: 0.65 },
-            { geo: makeScallopedCone(1.15, 2.8, 5, 2.5), color: 0x1c4a46 },
-            { geo: makeScallopedCone(0.92, 2.6, 5, 4.1), color: 0x225a52 },
-            { geo: makeScallopedCone(0.68, 2.4, 5, 5.6), color: 0x286a60 },
-            { geo: makeScallopedCone(0.54, 1.35, 5, 6.45), color: 0xeef5ff }
+            { geo: new THREE.CylinderGeometry(0.12, 0.26, 2.6, 4), color: 0x3b2618, y: 0.65 },
+            { geo: makeScallopedCone(1.15, 2.8, 4, 2.5), color: 0x1c4a46 },
+            { geo: makeScallopedCone(0.92, 2.6, 4, 4.1), color: 0x225a52 },
+            { geo: makeScallopedCone(0.68, 2.4, 4, 5.6), color: 0x286a60 },
+            { geo: makeScallopedCone(0.54, 1.35, 4, 6.45), color: 0xeef5ff }
           ]);
           const firInst = new THREE.InstancedMesh(firGeo, treeMat, tallFirs.length);
           for (let i = 0; i < tallFirs.length; i++) {
@@ -4680,11 +4822,10 @@
           firInst.instanceMatrix.needsUpdate = true;
 
           const birchGeo = mergeColoredParts([
-            { geo: new THREE.CylinderGeometry(0.08, 0.19, 4.1, 5).translate(0, 1.6, 0), color: 0xd8dfe8 },
-            { geo: new THREE.CylinderGeometry(0.032, 0.08, 2.2, 5).translate(0, 1.05, 0).rotateZ(0.48).translate(0.04, 2.1, 0), color: 0xd8dfe8 },
-            { geo: new THREE.CylinderGeometry(0.032, 0.075, 2.0, 5).translate(0, 0.98, 0).rotateZ(-0.56).rotateY(2.0).translate(-0.04, 2.35, 0), color: 0xd8dfe8 },
-            { geo: new THREE.CylinderGeometry(0.026, 0.06, 1.75, 5).translate(0, 0.85, 0).rotateZ(0.42).rotateY(4.1).translate(0.02, 2.75, 0), color: 0xd8dfe8 },
-            { geo: new THREE.CylinderGeometry(0.018, 0.042, 1.35, 4).translate(0, 0.65, 0).rotateZ(-0.38).rotateY(0.8).translate(-0.02, 3.15, 0), color: 0xeef5ff }
+            { geo: new THREE.CylinderGeometry(0.08, 0.19, 4.1, 4).translate(0, 1.6, 0), color: 0xd8dfe8 },
+            { geo: new THREE.CylinderGeometry(0.032, 0.08, 2.2, 4).translate(0, 1.05, 0).rotateZ(0.48).translate(0.04, 2.1, 0), color: 0xd8dfe8 },
+            { geo: new THREE.CylinderGeometry(0.032, 0.075, 2.0, 4).translate(0, 0.98, 0).rotateZ(-0.56).rotateY(2.0).translate(-0.04, 2.35, 0), color: 0xd8dfe8 },
+            { geo: new THREE.CylinderGeometry(0.026, 0.06, 1.75, 4).translate(0, 0.85, 0).rotateZ(0.42).rotateY(4.1).translate(0.02, 2.75, 0), color: 0xeef5ff }
           ]);
           const birchInst = new THREE.InstancedMesh(birchGeo, treeMat, birches.length);
           for (let i = 0; i < birches.length; i++) {
@@ -4695,9 +4836,9 @@
           birchInst.instanceMatrix.needsUpdate = true;
 
           const crookedGeo = mergeColoredParts([
-            { geo: new THREE.CylinderGeometry(0.11, 0.22, 2.2, 5).rotateZ(0.22).translate(0.18, 1.05, 0), color: 0x3b2618 },
-            { geo: makeScallopedCone(1.35, 1.7, 5, 2.25).translate(0.32, 0, 0), color: 0x194734 },
-            { geo: makeScallopedCone(0.95, 1.5, 5, 3.25).translate(0.42, 0, 0), color: 0xeef5ff }
+            { geo: new THREE.CylinderGeometry(0.11, 0.22, 2.2, 4).rotateZ(0.22).translate(0.18, 1.05, 0), color: 0x3b2618 },
+            { geo: makeScallopedCone(1.35, 1.7, 4, 2.25).translate(0.32, 0, 0), color: 0x194734 },
+            { geo: makeScallopedCone(0.95, 1.5, 4, 3.25).translate(0.42, 0, 0), color: 0xeef5ff }
           ]);
           const crookInst = new THREE.InstancedMesh(crookedGeo, treeMat, crooked.length);
           for (let i = 0; i < crooked.length; i++) {
@@ -4709,10 +4850,7 @@
 
           const bushGeo = mergeColoredParts([
             { geo: new THREE.DodecahedronGeometry(0.62, 0).scale(1.15, 0.75, 1.15), color: 0x1a5634 },
-            { geo: new THREE.SphereGeometry(0.48, 6, 5).scale(1.1, 0.42, 1.1).translate(0, 0.28, 0), color: 0xeef5ff },
-            { geo: new THREE.SphereGeometry(0.08, 5, 4), color: 0xc92534, x: 0.46, y: 0.04, z: 0 },
-            { geo: new THREE.SphereGeometry(0.08, 5, 4), color: 0xc92534, x: -0.23, y: 0.14, z: 0.4 },
-            { geo: new THREE.SphereGeometry(0.08, 5, 4), color: 0xc92534, x: -0.23, y: 0.04, z: -0.4 }
+            { geo: new THREE.SphereGeometry(0.48, 5, 4).scale(1.1, 0.42, 1.1).translate(0, 0.28, 0), color: 0xeef5ff }
           ]);
           const bushInstCast = new THREE.InstancedMesh(bushGeo, treeMat, hollyBushes.length);
           for (let i = 0; i < hollyBushes.length; i++) {
@@ -4934,8 +5072,8 @@
         };
       }
 
-      /** Constructs an articulated batched 3D Reindeer (6 draw calls instead of 21 — zero visual loss!) */
-      _createReindeerRig(furMat, isRudolph = false, hasHarness = false) {
+      /** Constructs an articulated batched 3D Reindeer (6 draw calls desktop, 3 draws on Cast — zero visual loss!) */
+      _createReindeerRig(furMat, isRudolph = false, hasHarness = false, mergeHeadOnCast = false) {
         const root = new THREE.Group();
         const bodyGroup = new THREE.Group();
         root.add(bodyGroup);
@@ -4944,6 +5082,7 @@
         const furHex = furMat.color.getHex();
         const bellyHex = 0xdcc4a6;
         const antlerHex = 0xc9b392;
+        const doMergeHead = QUALITY.tier === 'cast' && mergeHeadOnCast;
 
         // 1. Batched Body + Chest + Tail + optional Harness & Bell (1 draw call instead of 5!)
         const bodyParts = [
@@ -4956,6 +5095,29 @@
             { geo: G.strap, color: 0xc92534, y: 0.86, z: 0.25 },
             { geo: G.bell, color: 0xffd166, y: 0.6, z: 0.48 }
           );
+        }
+        const hy = 0.48, hz = 0.26;
+        const neckHeadParts = [
+          { geo: G.neck, color: furHex, y: 0.22, z: 0.12, rx: 0.36 },
+          { geo: G.cranium, color: furHex, y: hy, z: hz },
+          { geo: G.snout, color: bellyHex, y: hy - 0.04, z: hz + 0.2, rx: Math.PI / 2 }
+        ];
+        if (!isRudolph) {
+          neckHeadParts.push({ geo: G.noseDark, color: 0x1b1514, y: hy - 0.02, z: hz + 0.36 });
+        }
+        for (const s of [-1, 1]) {
+          neckHeadParts.push(
+            { geo: G.ear, color: furHex, x: s * 0.15, y: hy + 0.1, z: hz - 0.03, rz: -s * 0.85 },
+            { geo: G.mainAnt, color: antlerHex, x: s * 0.14, y: hy + 0.34, z: hz - 0.02, rx: -0.18, rz: -s * 0.42 },
+            { geo: G.tine1, color: antlerHex, x: s * 0.2, y: hy + 0.38, z: hz + 0.08, rx: 0.65, rz: -s * 0.25 },
+            { geo: G.tine2, color: antlerHex, x: s * 0.28, y: hy + 0.5, z: hz - 0.04, rz: -s * 0.75 }
+          );
+        }
+        if (doMergeHead) {
+          for (let i = 0; i < neckHeadParts.length; i++) {
+            const p = neckHeadParts[i];
+            bodyParts.push({ ...p, y: (p.y || 0) + 0.96, z: (p.z || 0) + 0.46 });
+          }
         }
         const torso = new THREE.Mesh(mergeColoredParts(bodyParts), this.mats.deerStandard);
         torso.castShadow = true;
@@ -5020,39 +5182,30 @@
           br = makeLeg(0.15, -0.36);
         }
 
-        // 3. Articulated Batched Neck + Head + Snout + Ears + Branching Antlers (1 draw call instead of 13!)
-        const neckPivot = new THREE.Group();
-        neckPivot.position.set(0, 0.96, 0.46);
-        const hy = 0.48, hz = 0.26;
-        const neckHeadParts = [
-          { geo: G.neck, color: furHex, y: 0.22, z: 0.12, rx: 0.36 },
-          { geo: G.cranium, color: furHex, y: hy, z: hz },
-          { geo: G.snout, color: bellyHex, y: hy - 0.04, z: hz + 0.2, rx: Math.PI / 2 }
-        ];
-        if (!isRudolph) {
-          neckHeadParts.push({ geo: G.noseDark, color: 0x1b1514, y: hy - 0.02, z: hz + 0.36 });
-        }
-        for (const s of [-1, 1]) {
-          neckHeadParts.push(
-            { geo: G.ear, color: furHex, x: s * 0.15, y: hy + 0.1, z: hz - 0.03, rz: -s * 0.85 },
-            { geo: G.mainAnt, color: antlerHex, x: s * 0.14, y: hy + 0.34, z: hz - 0.02, rx: -0.18, rz: -s * 0.42 },
-            { geo: G.tine1, color: antlerHex, x: s * 0.2, y: hy + 0.38, z: hz + 0.08, rx: 0.65, rz: -s * 0.25 },
-            { geo: G.tine2, color: antlerHex, x: s * 0.28, y: hy + 0.5, z: hz - 0.04, rz: -s * 0.75 }
-          );
-        }
-        const neckHeadMesh = new THREE.Mesh(mergeColoredParts(neckHeadParts), this.mats.deerStandard);
-        neckHeadMesh.castShadow = true;
-        neckPivot.add(neckHeadMesh);
-
-        let nose = null;
-        if (isRudolph) {
-          nose = new THREE.Mesh(G.noseRudolph, this.mats.rudolphNose);
-          nose.position.set(0, hy - 0.02, hz + 0.36);
-          neckPivot.add(nose);
+        // 3. Articulated Batched Neck + Head + Snout + Ears + Branching Antlers (merged into torso on Cast when mergeHeadOnCast=true!)
+        let neckPivot, nose = null;
+        if (doMergeHead) {
+          neckPivot = { rotation: { x: 0, y: 0, z: 0, set() {} } };
+          if (isRudolph) {
+            nose = new THREE.Mesh(G.noseRudolph, this.mats.rudolphNose);
+            nose.position.set(0, 0.96 + hy - 0.02, 0.46 + hz + 0.36);
+            bodyGroup.add(nose);
+          }
+        } else {
+          neckPivot = new THREE.Group();
+          neckPivot.position.set(0, 0.96, 0.46);
+          const neckHeadMesh = new THREE.Mesh(mergeColoredParts(neckHeadParts), this.mats.deerStandard);
+          neckHeadMesh.castShadow = true;
+          neckPivot.add(neckHeadMesh);
+          if (isRudolph) {
+            nose = new THREE.Mesh(G.noseRudolph, this.mats.rudolphNose);
+            nose.position.set(0, hy - 0.02, hz + 0.36);
+            neckPivot.add(nose);
+          }
+          bodyGroup.add(neckPivot);
         }
         const head = { rotation: { x: 0, y: 0, z: 0, set() {} } };
 
-        bodyGroup.add(neckPivot);
         this.scene.add(root);
 
         return { root, bodyGroup, neckPivot, head, legs: [fl, fr, bl, br], isRudolph, noseMesh: nose };
@@ -5061,7 +5214,12 @@
       _buildPaddockReindeer() {
         const furs = [this.mats.furWarm, this.mats.furLight, this.mats.furDark];
         const cx = CONFIG.paddockCenter.x, cz = CONFIG.paddockCenter.y;
-        const specs = [
+        const specs = QUALITY.tier === 'cast' ? [
+          { x: cx - 1.4, z: cz + 1.8, radius: 1.8, speed: 0.42, phase: 0.2, rudolph: true, harness: true },
+          { x: cx + 1.2, z: cz + 1.6, radius: 2.1, speed: 0.35, phase: 1.6, rudolph: false, harness: true },
+          { x: cx + 2.2, z: cz - 0.8, radius: 1.7, speed: 0.44, phase: 4.5, rudolph: false, harness: false },
+          { x: cx - 3.0, z: cz + 0.6, radius: 0.4, speed: 0.2, phase: 2.2, rudolph: false, harness: false, feederTarget: true }
+        ] : [
           { x: cx - 1.4, z: cz + 1.8, radius: 1.8, speed: 0.42, phase: 0.2, rudolph: true, harness: true },
           { x: cx + 1.2, z: cz + 1.6, radius: 2.1, speed: 0.35, phase: 1.6, rudolph: false, harness: true },
           { x: cx - 2.6, z: cz - 1.2, radius: 1.5, speed: 0.38, phase: 3.1, rudolph: false, harness: false },
@@ -5071,7 +5229,7 @@
         ];
 
         specs.forEach((s, idx) => {
-          const rig = this._createReindeerRig(furs[idx % furs.length], s.rudolph, s.harness);
+          const rig = this._createReindeerRig(furs[idx % furs.length], s.rudolph, s.harness, !s.feederTarget);
           const entry = {
             rig,
             homeX: s.x,
@@ -5103,14 +5261,15 @@
           new THREE.Vector3(0, 1.04, 1.68),
           new THREE.Vector3(0, 0.88, 1.84)
         ]);
-        const runnerGeo = new THREE.TubeGeometry(runnerCurve, 44, 0.072, 10, false);
+        const isCast = QUALITY.tier === 'cast';
+        const runnerGeo = new THREE.TubeGeometry(runnerCurve, isCast ? 20 : 44, 0.072, isCast ? 6 : 10, false);
         const strutCurve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, 0.12, 0),
           new THREE.Vector3(0, 0.32, 0.14),
           new THREE.Vector3(0, 0.56, -0.06),
           new THREE.Vector3(0, 0.72, 0.02)
         ]);
-        const strutGeo = new THREE.TubeGeometry(strutCurve, 12, 0.044, 8, false);
+        const strutGeo = new THREE.TubeGeometry(strutCurve, isCast ? 6 : 12, 0.044, isCast ? 5 : 8, false);
         for (const sx of [-0.82, 0.82]) {
           const runner = new THREE.Mesh(runnerGeo, this.mats.gold);
           runner.position.x = sx; runner.castShadow = true;
@@ -5147,7 +5306,7 @@
         sideShape.quadraticCurveTo(-1.98, 2.02, -1.92, 1.62);
         sideShape.quadraticCurveTo(-1.86, 1.05, -1.72, 0.66);
         const sideGeo = new THREE.ExtrudeGeometry(sideShape, {
-          depth: 0.12, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 2, curveSegments: 22
+          depth: 0.12, bevelEnabled: !isCast, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 2, curveSegments: isCast ? 10 : 22
         });
         sideGeo.translate(0, 0, -0.06);
         sideGeo.rotateY(-Math.PI / 2); // Maps shapeX -> +Z forward, shapeY -> +Y up!
@@ -5162,7 +5321,7 @@
           new THREE.Vector3(0, 1.66, 1.56),
           new THREE.Vector3(0, 1.48, 1.72)
         ]);
-        const rimGeo = new THREE.TubeGeometry(rimCurve, 36, 0.058, 8, false);
+        const rimGeo = new THREE.TubeGeometry(rimCurve, isCast ? 16 : 36, 0.058, isCast ? 5 : 8, false);
 
         // Sweeping Emerald Holly Swag Garland & Glowing Golden Fairy Lights draped along BOTH flanks!
         const garlandCurve = new THREE.CatmullRomCurve3([
@@ -5172,7 +5331,7 @@
           new THREE.Vector3(0, 1.12, 0.88),
           new THREE.Vector3(0, 1.44, 1.48)
         ]);
-        const garlandGeo = new THREE.TubeGeometry(garlandCurve, 28, 0.068, 7, false);
+        const garlandGeo = new THREE.TubeGeometry(garlandCurve, isCast ? 14 : 28, 0.068, isCast ? 5 : 7, false);
 
         for (const sx of [-0.78, 0.78]) {
           const sSign = Math.sign(sx);
@@ -5340,6 +5499,7 @@
         const rCuff = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.038, 6, 10), this.mats.whiteTrim); rCuff.rotation.x = Math.PI / 2; rCuff.position.y = 0.46;
         const rMit = new THREE.Mesh(new THREE.SphereGeometry(0.095, 7, 7), this.mats.noseDark); rMit.position.y = 0.54;
         this.santaRightArm.add(rSleeve, rCuff, rMit);
+        if (QUALITY.tier === 'cast') batchStaticMeshes(this.santaRightArm);
         santa.add(leftArm, this.santaRightArm);
         batchStaticMeshes(santa, new Set([this.santaRightArm]));
         this.santaFigure = santa;
@@ -5364,7 +5524,7 @@
           const row = Math.floor(i / 2); // 0 (back pair), 1 (middle), 2 (front lead pair w/ Rudolph!)
           const side = i % 2 === 0 ? -1 : 1;
           const isRudolph = (i === 4);
-          const rig = this._createReindeerRig(furs[i % 3], isRudolph, true);
+          const rig = this._createReindeerRig(furs[i % 3], isRudolph, true, true);
           rig.root.visible = false;
           this.flyingTeam.push({ rig, forwardDist: 4.2 + row * 2.95, sideOffset: side * 0.85, phase: i * 0.9 });
         }
@@ -5687,23 +5847,36 @@
         };
       }
 
-      _addWheelPair(parent, zPos, radius, registerRod = false) {
-        const seg = QUALITY.tier === 'cast' ? 10 : 16;
+      _addWheelPair(parent, zPos, radius, registerRod = false, staticOnCast = false) {
+        const isCast = QUALITY.tier === 'cast';
+        const seg = isCast ? (staticOnCast ? 8 : 10) : 16;
         const wGeo = new THREE.CylinderGeometry(radius, radius, 0.14, seg); wGeo.rotateZ(Math.PI / 2);
-        const tireGeo = new THREE.TorusGeometry(radius * 0.96, 0.036, 5, seg); tireGeo.rotateY(Math.PI / 2);
-        const hubGeo = new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, 0.18, 8); hubGeo.rotateZ(Math.PI / 2);
-        const spokeGeo = new THREE.BoxGeometry(0.16, radius * 1.68, 0.045);
-        const axleGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.24, 6); axleGeo.rotateZ(Math.PI / 2);
+        const axleGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.24, 5); axleGeo.rotateZ(Math.PI / 2);
 
         const parts = [{ geo: axleGeo, color: 0x1b212b }];
+        if (isCast && staticOnCast) {
+          // Compact wheel pairs for tender & coaches on Cast (baked straight into each car's static mesh = saves 8 draw calls & ~3k tris!)
+          for (const s of [-1, 1]) {
+            parts.push({ geo: wGeo, color: 0x2b323e, x: s * 0.56 });
+          }
+          const mergedWheelGeo = mergeColoredParts(parts);
+          wGeo.dispose(); axleGeo.dispose();
+          const axleMesh = new THREE.Mesh(mergedWheelGeo, this.mats.wheelStandard);
+          axleMesh.position.set(0, radius + 0.18, zPos);
+          parent.add(axleMesh);
+          return;
+        }
+        const tireGeo = new THREE.TorusGeometry(radius * 0.96, 0.036, isCast ? 4 : 5, seg); tireGeo.rotateY(Math.PI / 2);
+        const hubGeo = new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, 0.18, isCast ? 6 : 8); hubGeo.rotateZ(Math.PI / 2);
+        const spokeGeo = new THREE.BoxGeometry(0.16, radius * 1.68, 0.045);
         for (const s of [-1, 1]) {
           parts.push(
             { geo: wGeo, color: 0xbd1d2c, x: s * 0.56 },
             { geo: tireGeo, color: 0x454f5e, x: s * 0.59 },
             { geo: hubGeo, color: 0xf4c553, x: s * 0.6 }
           );
-          for (let sp = 0; sp < 4; sp++) {
-            parts.push({ geo: spokeGeo, color: 0xf4c553, x: s * 0.61, rx: (sp / 4) * Math.PI });
+          for (let sp = 0; sp < (isCast ? 2 : 4); sp++) {
+            parts.push({ geo: spokeGeo, color: 0xf4c553, x: s * 0.61, rx: (sp / (isCast ? 2 : 4)) * Math.PI });
           }
         }
         const mergedWheelGeo = mergeColoredParts(parts);
@@ -5717,14 +5890,15 @@
 
       _buildLocomotive() {
         const g = new THREE.Group();
+        const isCast = QUALITY.tier === 'cast';
         // Heavy riveted iron underframe chassis + red-trimmed side running boards + crimson buffer beam
         const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.34, 5.1), this.mats.iron); chassis.position.set(0, 0.68, 0.05); chassis.castShadow = true;
         const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.3, 0.24), this.mats.crimson); frontBeam.position.set(0, 0.72, 2.52);
         const beamTrim = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.07, 0.26), this.mats.goldTrim); beamTrim.position.set(0, 0.84, 2.52);
-        const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 3.15, 20), this.mats.iron);
+        const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 3.15, isCast ? 12 : 20), this.mats.iron);
         boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 1.44, 0.6); boiler.castShadow = true;
         // Slightly raised dark smokebox collar on the boiler nose
-        const smokebox = new THREE.Mesh(new THREE.CylinderGeometry(0.69, 0.69, 0.92, 20), this.mats.iron);
+        const smokebox = new THREE.Mesh(new THREE.CylinderGeometry(0.69, 0.69, 0.92, isCast ? 12 : 20), this.mats.iron);
         smokebox.rotation.x = Math.PI / 2; smokebox.position.set(0, 1.44, 1.78);
         // Subtle warm flickering firebox under-glow beneath the cab/boiler
         const firebox = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 1.15), this.mats.firebox);
@@ -5733,7 +5907,7 @@
 
         // Gleaming Brass Boiler Bands + Side Running Boards + Horizontal Brass Steam Pipes & Handrails!
         for (const bz of [-0.62, -0.05, 0.55, 1.18, 1.85]) {
-          const band = new THREE.Mesh(new THREE.TorusGeometry(bz > 1.3 ? 0.7 : 0.675, 0.036, 8, 22), this.mats.brass);
+          const band = new THREE.Mesh(new THREE.TorusGeometry(bz > 1.3 ? 0.7 : 0.675, 0.036, isCast ? 5 : 8, isCast ? 12 : 22), this.mats.brass);
           band.position.set(0, 1.44, bz); g.add(band);
         }
         for (const s of [-1, 1]) {
@@ -5912,7 +6086,7 @@
         const rearLamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), this.mats.windowGlow);
         rearLamp.position.set(0, 1.72, -1.55);
         g.add(ch, bd, flare, tr1, tr2, coalBase, coalSnow, rearLamp);
-        this._addWheelPair(g, -0.95, 0.34); this._addWheelPair(g, 0.95, 0.34);
+        this._addWheelPair(g, -0.95, 0.34, false, true); this._addWheelPair(g, 0.95, 0.34, false, true);
         batchStaticMeshes(g, new Set(this.wheels.map((w) => w.mesh)));
         return g;
       }
@@ -6019,7 +6193,7 @@
             g.add(cw, tl);
           }
         }
-        this._addWheelPair(g, -len * 0.33, 0.34); this._addWheelPair(g, len * 0.33, 0.34);
+        this._addWheelPair(g, -len * 0.33, 0.34, false, true); this._addWheelPair(g, len * 0.33, 0.34, false, true);
         batchStaticMeshes(g, new Set(this.wheels.map((w) => w.mesh)));
         return g;
       }
@@ -6233,7 +6407,7 @@
         this._elfSerial = 0;
       }
 
-      createElfRig(tunicIndex, propType = 'none', { oneDraw = false, extraParts = null } = {}) {
+      createElfRig(tunicIndex, propType = 'none', { oneDraw = false, rightArmOnly = false, extraParts = null } = {}) {
         const root = new THREE.Group();
         const body = new THREE.Group();
         root.add(body);
@@ -6308,7 +6482,7 @@
         }
 
         if (QUALITY.simpleElves) {
-          // Chromecast fast rig: merges torso + legs + head + hat (and arms when oneDraw=true) into 1 or 3 draw calls!
+          // Chromecast fast rig: merges torso + legs + head + hat (1 draw for ambient/dancer/skater/sledder, 2 draws for rightArmOnly!)
           const bodyParts = [
             { geo: G.leg, color: stockHex, x: -0.13, y: 0.27 },
             { geo: G.boot, color: 0x2c1c12, x: -0.13, y: 0.07, z: 0.05 },
@@ -6322,8 +6496,6 @@
             { geo: G.head, color: skinHex, y: 1.18 },
             { geo: G.eye, color: 0x161a24, x: -0.075, y: 1.22, z: 0.185 },
             { geo: G.eye, color: 0x161a24, x: 0.075, y: 1.22, z: 0.185 },
-            { geo: G.cheek, color: 0xff7b89, x: -0.115, y: 1.16, z: 0.165 },
-            { geo: G.cheek, color: 0xff7b89, x: 0.115, y: 1.16, z: 0.165 },
             { geo: G.ear, color: skinHex, x: -0.24, y: 1.2, rz: 1.15 },
             { geo: G.ear, color: skinHex, x: 0.24, y: 1.2, rz: -1.15 }
           ];
@@ -6336,7 +6508,7 @@
           }
           const mkStub = () => ({ rotation: { x: 0, y: 0, z: 0, set() {} }, add() {} });
           if (oneDraw) {
-            // Bake cheerful waving/holding arms right into the single elf mesh (1 draw call total per ambient elf!)
+            // Bake cheerful waving/holding arms + lantern right into the single elf mesh (1 draw call total!)
             body.remove(leftArm, rightArm);
             leftArm.geometry.dispose();
             rightArm.geometry.dispose();
@@ -6351,13 +6523,23 @@
             else if (propType === 'horn') bodyParts.push({ geo: G.hornTube, color: 0xffd166, x: 0.3, y: 1.06, z: 0.44, rx: Math.PI / 2 }, { geo: G.hornBell, color: 0xffd166, x: 0.3, y: 1.06, z: 0.62, rx: -Math.PI / 2 });
             else if (propType === 'songbook') bodyParts.push({ geo: G.bookCover, color: accentHex, x: 0.08, y: 0.94, z: 0.32, rx: -0.4 });
             else if (propType === 'snowball') bodyParts.push({ geo: G.sbProp, color: 0xf4faff, x: 0.3, y: 1.06, z: 0.38 });
+            else if (propType === 'lantern') bodyParts.push({ geo: G.lantern, color: 0xffe07a, x: 0.3, y: 1.0, z: 0.36 });
             const combinedMesh = new THREE.Mesh(mergeColoredParts(bodyParts), this.mats.elfStandard);
             body.add(combinedMesh);
-            if (propType === 'lantern') {
-              const l = new THREE.Mesh(G.lantern, this.mats.lantern); l.position.set(0.3, 1.0, 0.36); body.add(l);
-            }
             this.scene.add(root);
             return { root, body, headGroup: mkStub(), hatGroup: mkStub(), leftArm: mkStub(), rightArm: mkStub(), leftLeg: mkStub(), rightLeg: mkStub() };
+          }
+          if (rightArmOnly) {
+            body.remove(leftArm);
+            leftArm.geometry.dispose();
+            bodyParts.push(
+              { geo: G.sleeve, color: tunicHex, x: -0.26, y: 0.86, z: 0.12, rx: -0.9, rz: -0.2 },
+              { geo: G.mitten, color: accentHex, x: -0.3, y: 0.78, z: 0.28 }
+            );
+            const combinedMesh = new THREE.Mesh(mergeColoredParts(bodyParts), this.mats.elfStandard);
+            body.add(combinedMesh);
+            this.scene.add(root);
+            return { root, body, headGroup: mkStub(), hatGroup: mkStub(), leftArm: mkStub(), rightArm, leftLeg: mkStub(), rightLeg: mkStub() };
           }
           const combinedMesh = new THREE.Mesh(mergeColoredParts(bodyParts), this.mats.elfStandard);
           body.add(combinedMesh);
@@ -6419,17 +6601,22 @@
       }
 
       _spawnAllLivingElves() {
-        // 1. 6 Colorful Ring-Around-the-Tree Dancers (spanning crimson, emerald, blue, violet, coral pink & turquoise!)
+        const isCast = QUALITY.tier === 'cast';
+        const amb = { oneDraw: true };
+        const act = isCast ? { rightArmOnly: true } : {};
+
+        // 1. Ring-Around-the-Tree Dancers (6 desktop, 4 on Cast — 1 draw each on Cast!)
         const dancerColors = [0, 1, 5, 2, 3, 6];
-        for (let i = 0; i < 6; i++) {
-          const d = { role: 'dancer', rig: this.createElfRig(dancerColors[i]), baseAngle: (i / 6) * Math.PI * 2, orbitRadius: 4.35, phase: i * 1.05 };
+        const dancerCount = isCast ? 4 : 6;
+        for (let i = 0; i < dancerCount; i++) {
+          const d = { role: 'dancer', rig: this.createElfRig(dancerColors[i], 'none', isCast ? amb : {}), baseAngle: (i / dancerCount) * Math.PI * 2, orbitRadius: 4.35, phase: i * 1.05 };
           this.elves.push(d);
           if (i === 0) this._firstDancer = d;
         }
 
-        // 2. 6 Lively Snowball-Fighting Elves (3v3 Crimson/Coral/Gold West Fort vs Blue/Mint/Teal East Fort!)
+        // 2. Lively Snowball-Fighting Elves (3v3 desktop, 2v2 on Cast!)
         const makeFortElf = (tunicIdx, x, z, partnerX, partnerZ, volleyIdx, side, scale = 1.24) => {
-          const rig = this.createElfRig(tunicIdx);
+          const rig = this.createElfRig(tunicIdx, 'none', act);
           rig.root.scale.setScalar(scale);
           const home = new THREE.Vector3(x, this.terrain.getTerrainHeight(x, z), z);
           const partner = new THREE.Vector3(partnerX, this.terrain.getTerrainHeight(partnerX, partnerZ), partnerZ);
@@ -6441,43 +6628,50 @@
         this.sbE1 = makeFortElf(2, -7.3, 17.3, -15.5, 16.5, 0, 1, 1.25);
         this.sbW2 = makeFortElf(5, -15.8, 17.6, -7.1, 18.4, 1, 0, 1.23);
         this.sbE2 = makeFortElf(6, -7.1, 18.4, -15.8, 17.6, 1, 1, 1.23);
-        this.sbW3 = makeFortElf(4, -16.4, 18.6, -6.4, 19.3, 2, 0, 1.2);
-        this.sbE3 = makeFortElf(8, -6.4, 19.3, -16.4, 18.6, 2, 1, 1.2);
+        if (!isCast) {
+          this.sbW3 = makeFortElf(4, -16.4, 18.6, -6.4, 19.3, 2, 0, 1.2);
+          this.sbE3 = makeFortElf(8, -6.4, 19.3, -16.4, 18.6, 2, 1, 1.2);
+        }
 
-        // 3. 3 Graceful Ice-Skating Elves on Frozen Pond (Royal Blue, Sugarplum Violet & Peppermint Pink!)
+        // 3. Graceful Ice-Skating Elves on Frozen Pond (3 desktop, 2 on Cast!)
         const skaterColors = [2, 5, 6];
-        for (let i = 0; i < 3; i++) {
-          const sk = { role: 'skater', rig: this.createElfRig(skaterColors[i]), phase: i * (Math.PI * 2 / 3), rx: CONFIG.pondRadiusX * 0.58, rz: CONFIG.pondRadiusZ * 0.56 };
+        const skaterCount = isCast ? 2 : 3;
+        for (let i = 0; i < skaterCount; i++) {
+          const sk = { role: 'skater', rig: this.createElfRig(skaterColors[i], 'none', isCast ? amb : {}), phase: i * (Math.PI * 2 / skaterCount), rx: CONFIG.pondRadiusX * 0.58, rz: CONFIG.pondRadiusZ * 0.56 };
           this.elves.push(sk);
           if (i === 0) this._firstSkater = sk;
         }
 
-        // 4. 3 Sledding Hill Elves (trudging up Candy Cane Slope & tobogganing joyously down!)
+        // 4. Sledding Hill Elves (3 desktop, 2 on Cast!)
         const sledColors = [1, 4, 11];
-        for (let i = 0; i < 3; i++) {
-          const rig = this.createElfRig(sledColors[i]);
+        const sledCount = isCast ? 2 : 3;
+        for (let i = 0; i < sledCount; i++) {
+          const rig = this.createElfRig(sledColors[i], 'none', isCast ? amb : {});
           const sled = this._createWoodenToboggan();
-          const sl = { role: 'sledder', rig, sled, phaseOffset: i / 3 };
+          const sl = { role: 'sledder', rig, sled, phaseOffset: i / sledCount };
           this.elves.push(sl);
           this.sleds.push(sled);
           if (i === 0) this._firstSledder = sl;
         }
 
-        // 5. 3 Sleigh Workshop Elves hammering, polishing & loading gifts onto Santa's Sleigh!
+        // 5. Sleigh Workshop Elves hammering & loading gifts onto Santa's Sleigh!
         const pad = CONFIG.sleighPadCenter;
         this.elves.push(
-          { role: 'sleighWorker', sub: 'hammer', rig: this.createElfRig(10, 'hammer'), home: new THREE.Vector3(pad.x - 1.55, pad.y, pad.z + 0.45), lookAt: pad },
-          { role: 'sleighWorker', sub: 'polish', rig: this.createElfRig(8, 'hammer'), home: new THREE.Vector3(pad.x + 1.55, pad.y, pad.z + 0.85), lookAt: pad },
-          { role: 'sleighWorker', sub: 'loader', rig: this.createElfRig(4, 'gift'), home: new THREE.Vector3(pad.x + 0.2, pad.y, pad.z - 2.9), lookAt: pad }
+          { role: 'sleighWorker', sub: 'hammer', rig: this.createElfRig(10, 'hammer', act), home: new THREE.Vector3(pad.x - 1.55, pad.y, pad.z + 0.45), lookAt: pad },
+          { role: 'sleighWorker', sub: 'loader', rig: this.createElfRig(4, 'gift', act), home: new THREE.Vector3(pad.x + 0.2, pad.y, pad.z - 2.9), lookAt: pad }
         );
+        if (!isCast) {
+          this.elves.push({ role: 'sleighWorker', sub: 'polish', rig: this.createElfRig(8, 'hammer'), home: new THREE.Vector3(pad.x + 1.55, pad.y, pad.z + 0.85), lookAt: pad });
+        }
 
-        // 6. 2 Reindeer Caretaker Elves feeding carrots & tending the hay trough in the Paddock!
+        // 6. Reindeer Caretaker Elves feeding carrots in the Paddock!
         const cx = CONFIG.paddockCenter.x, cz = CONFIG.paddockCenter.y;
-        const amb = { oneDraw: true };
         this.elves.push(
-          { role: 'feeder', sub: 'carrot', rig: this.createElfRig(11, 'carrot', amb), home: new THREE.Vector3(cx - 2.6, this.terrain.getTerrainHeight(cx - 2.6, cz + 2.0), cz + 2.0), targetX: cx - 1.3, targetZ: cz + 1.5 },
-          { role: 'feeder', sub: 'trough', rig: this.createElfRig(7, 'carrot', amb), home: new THREE.Vector3(cx - 3.6, this.terrain.getTerrainHeight(cx - 3.6, cz + 0.6), cz + 0.6), targetX: cx - 2.4, targetZ: cz + 0.8 }
+          { role: 'feeder', sub: 'carrot', rig: this.createElfRig(11, 'carrot', amb), home: new THREE.Vector3(cx - 2.6, this.terrain.getTerrainHeight(cx - 2.6, cz + 2.0), cz + 2.0), targetX: cx - 1.3, targetZ: cz + 1.5 }
         );
+        if (!isCast) {
+          this.elves.push({ role: 'feeder', sub: 'trough', rig: this.createElfRig(7, 'carrot', amb), home: new THREE.Vector3(cx - 3.6, this.terrain.getTerrainHeight(cx - 3.6, cz + 0.6), cz + 0.6), targetX: cx - 2.4, targetZ: cz + 0.8 });
+        }
 
         // 7. Station Master Greeter Elf waving lantern from Alpine Train Station Platform
         const greeterHome = new THREE.Vector3(15.6, this.village.stationDeckY, 21.8);
@@ -6487,37 +6681,49 @@
         this.elves.push(
           { role: 'sweeper', rig: this.createElfRig(9, 'broom', amb), phase: 0 },
           { role: 'cocoa', rig: this.createElfRig(4, 'none', amb), home: new THREE.Vector3(-6.4, this.terrain.getTerrainHeight(-6.4, -4.4), -4.4), lookY: -2.2 },
-          { role: 'brazier', rig: this.createElfRig(5, 'none', amb), home: new THREE.Vector3(1.5, this.terrain.getTerrainHeight(1.5, 2.5), 2.5), lookAtX: 2.8, lookAtZ: 2.2, phase: 0.4 },
-          { role: 'brazier', rig: this.createElfRig(6, 'none', amb), home: new THREE.Vector3(4.0, this.terrain.getTerrainHeight(4.0, 2.8), 2.8), lookAtX: 2.8, lookAtZ: 2.2, phase: 2.1 }
+          { role: 'brazier', rig: this.createElfRig(5, 'none', amb), home: new THREE.Vector3(1.5, this.terrain.getTerrainHeight(1.5, 2.5), 2.5), lookAtX: 2.8, lookAtZ: 2.2, phase: 0.4 }
         );
+        if (!isCast) {
+          this.elves.push({ role: 'brazier', rig: this.createElfRig(6, 'none', amb), home: new THREE.Vector3(4.0, this.terrain.getTerrainHeight(4.0, 2.8), 2.8), lookAtX: 2.8, lookAtZ: 2.2, phase: 2.1 });
+        }
 
-        // 9. 4 Festive Bandstand Gazebo Carolers & Brass Horn Musicians (bringing the Left Quarter to musical life!)
+        // 9. Festive Bandstand Gazebo Carolers & Brass Horn Musicians!
         const gzY = this.terrain.getTerrainHeight(-24.2, 6.2) + 0.7;
         this.elves.push(
           { role: 'caroler', rig: this.createElfRig(5, 'horn', amb), home: new THREE.Vector3(-23.2, gzY, 7.0), lookY: 0.65, phase: 0.0, scale: 1.15 },
-          { role: 'caroler', rig: this.createElfRig(3, 'songbook', amb), home: new THREE.Vector3(-25.1, gzY, 7.1), lookY: 0.35, phase: 1.4, scale: 1.15 },
-          { role: 'caroler', rig: this.createElfRig(11, 'lantern', amb), home: new THREE.Vector3(-21.2, this.terrain.getTerrainHeight(-21.2, 9.8), 9.8), lookY: 0.5, phase: 2.2, scale: 1.18 },
-          { role: 'caroler', rig: this.createElfRig(6, 'horn', amb), home: new THREE.Vector3(-22.4, this.terrain.getTerrainHeight(-22.4, 10.6), 10.6), lookY: 0.8, phase: 3.1, scale: 1.18 }
+          { role: 'caroler', rig: this.createElfRig(3, 'songbook', amb), home: new THREE.Vector3(-25.1, gzY, 7.1), lookY: 0.35, phase: 1.4, scale: 1.15 }
         );
+        if (!isCast) {
+          this.elves.push(
+            { role: 'caroler', rig: this.createElfRig(11, 'lantern', amb), home: new THREE.Vector3(-21.2, this.terrain.getTerrainHeight(-21.2, 9.8), 9.8), lookY: 0.5, phase: 2.2, scale: 1.18 },
+            { role: 'caroler', rig: this.createElfRig(6, 'horn', amb), home: new THREE.Vector3(-22.4, this.terrain.getTerrainHeight(-22.4, 10.6), 10.6), lookY: 0.8, phase: 3.1, scale: 1.18 }
+          );
+        }
 
-        // 10. 3 Alpine Church Steps Carolers singing outside the gabled church portico!
+        // 10. Alpine Church Steps Carolers singing outside the gabled church portico!
         this.elves.push(
           { role: 'caroler', rig: this.createElfRig(7, 'songbook', amb), home: new THREE.Vector3(-10.8, this.terrain.getTerrainHeight(-10.8, -10.8), -10.8), lookY: 0.6, phase: 0.5, scale: 1.15 },
-          { role: 'caroler', rig: this.createElfRig(9, 'songbook', amb), home: new THREE.Vector3(-12.2, this.terrain.getTerrainHeight(-12.2, -10.1), -10.1), lookY: 0.55, phase: 1.8, scale: 1.15 },
           { role: 'caroler', rig: this.createElfRig(4, 'lantern', amb), home: new THREE.Vector3(-11.4, this.terrain.getTerrainHeight(-11.4, -9.2), -9.2), lookY: 0.58, phase: 2.7, scale: 1.15 }
         );
+        if (!isCast) {
+          this.elves.push({ role: 'caroler', rig: this.createElfRig(9, 'songbook', amb), home: new THREE.Vector3(-12.2, this.terrain.getTerrainHeight(-12.2, -10.1), -10.1), lookY: 0.55, phase: 1.8, scale: 1.15 });
+        }
 
-        // 11. 3 Foreground Snowman-Builders & Strolling Promenade Elves + 2 Sled-Arch Cheerleaders + 1 Brook Bridge Watcher!
+        // 11. Foreground Snowman-Builders, Cheerleader & Strolling Promenade Elves!
         this.elves.push(
           { role: 'builder', rig: this.createElfRig(8, 'snowball', amb), home: new THREE.Vector3(-0.3, this.terrain.getTerrainHeight(-0.3, 19.4), 19.4), targetX: -2.0, targetZ: 19.2, phase: 0.2, scale: 1.2 },
           { role: 'builder', rig: this.createElfRig(10, 'snowball', amb), home: new THREE.Vector3(-18.4, this.terrain.getTerrainHeight(-18.4, 15.8), 15.8), targetX: -20.6, targetZ: 16.2, phase: 1.9, scale: 1.2 },
-          { role: 'builder', rig: this.createElfRig(3, 'gift', amb), home: new THREE.Vector3(7.4, this.terrain.getTerrainHeight(7.4, 21.6), 21.6), targetX: 9.0, targetZ: 21.8, phase: 3.0, scale: 1.18 },
-          { role: 'cheer', rig: this.createElfRig(5, 'lantern', amb), home: new THREE.Vector3(-13.8, this.terrain.getTerrainHeight(-13.8, 12.6), 12.6), lookY: -0.9, phase: 0.6, scale: 1.18 },
-          { role: 'cheer', rig: this.createElfRig(11, 'none', amb), home: new THREE.Vector3(-18.5, this.terrain.getTerrainHeight(-18.5, 11.4), 11.4), lookY: 1.1, phase: 2.4, scale: 1.18 },
           { role: 'cheer', rig: this.createElfRig(6, 'lantern', amb), home: new THREE.Vector3(15.6, 0.56, 5.8), lookY: -1.1, phase: 1.2, scale: 1.16 }, // Standing atop arched wooden brook footbridge!
-          { role: 'stroller', rig: this.createElfRig(10, 'gift', amb), phase: 0.0, scale: 1.2 },
-          { role: 'stroller', rig: this.createElfRig(8, 'lantern', amb), phase: 3.14, scale: 1.2 }
+          { role: 'stroller', rig: this.createElfRig(10, 'gift', amb), phase: 0.0, scale: 1.2 }
         );
+        if (!isCast) {
+          this.elves.push(
+            { role: 'builder', rig: this.createElfRig(3, 'gift', amb), home: new THREE.Vector3(7.4, this.terrain.getTerrainHeight(7.4, 21.6), 21.6), targetX: 9.0, targetZ: 21.8, phase: 3.0, scale: 1.18 },
+            { role: 'cheer', rig: this.createElfRig(5, 'lantern', amb), home: new THREE.Vector3(-13.8, this.terrain.getTerrainHeight(-13.8, 12.6), 12.6), lookY: -0.9, phase: 0.6, scale: 1.18 },
+            { role: 'cheer', rig: this.createElfRig(11, 'none', amb), home: new THREE.Vector3(-18.5, this.terrain.getTerrainHeight(-18.5, 11.4), 11.4), lookY: 1.1, phase: 2.4, scale: 1.18 },
+            { role: 'stroller', rig: this.createElfRig(8, 'lantern', amb), phase: 3.14, scale: 1.2 }
+          );
+        }
         // Apply heroic foreground scale cleanly on any new elf with explicit scale
         for (const e of this.elves) {
           if (e.scale) e.rig.root.scale.setScalar(e.scale);
@@ -6525,10 +6731,10 @@
 
         // 12. Dedicated Story-Actor Elves (Tree Climber, Roof-Light Climber/Tumble Elf, Chaser/Porter Elves)
         this.storyActors = {
-          climber: this.createElfRig(0, 'lightStrand'),
-          roofer: this.createElfRig(1, 'lightStrand'),
-          helperA: this.createElfRig(2, 'carrot'),
-          helperB: this.createElfRig(3, 'gift')
+          climber: this.createElfRig(0, 'lightStrand', act),
+          roofer: this.createElfRig(1, 'lightStrand', act),
+          helperA: this.createElfRig(2, 'carrot', act),
+          helperB: this.createElfRig(3, 'gift', act)
         };
         this.resetStoryActor(this.storyActors.climber, 2.2, -3.5, -1.2);
         this.resetStoryActor(this.storyActors.roofer, CONFIG.bakeryPos.x + 2.6, CONFIG.bakeryPos.y + 3.4, 0.7);
@@ -6550,13 +6756,17 @@
 
       _initSnowballProps() {
         const isCast = QUALITY.tier === 'cast';
-        const ballGeo = new THREE.SphereGeometry(0.36, isCast ? 7 : 12, isCast ? 6 : 12);
-        const trailGeo = new THREE.SphereGeometry(0.24, isCast ? 5 : 8, isCast ? 4 : 8);
+        const ballGeo = new THREE.SphereGeometry(0.36, isCast ? 6 : 12, isCast ? 5 : 12);
+        const trailGeo = new THREE.SphereGeometry(0.24, 8, 8);
         const trailMat = new THREE.MeshBasicMaterial({ color: 0xb8e6ff, transparent: true, opacity: 0.72 });
-        const puffGeo = new THREE.SphereGeometry(0.16, isCast ? 5 : 7, isCast ? 4 : 7);
-        const trailCount = isCast ? 2 : 5;
-        const puffCount = isCast ? 5 : 16;
-        const specs = [
+        const puffGeo = new THREE.SphereGeometry(0.16, 7, 7);
+        // On Cast, snowburst sparkles already render impact & flight trails in 1 shared Points draw call (saves 21 mesh draws!)
+        const trailCount = isCast ? 0 : 5;
+        const puffCount = isCast ? 0 : 16;
+        const specs = isCast ? [
+          { elfA: this.sbW1, elfB: this.sbE1, period: 2.65, phaseOffset: 0.0, arcH: 4.1 },
+          { elfA: this.sbE2, elfB: this.sbW2, period: 2.65, phaseOffset: 0.5, arcH: 3.5 }
+        ] : [
           { elfA: this.sbW1, elfB: this.sbE1, period: 2.65, phaseOffset: 0.0, arcH: 4.1 },
           { elfA: this.sbE2, elfB: this.sbW2, period: 2.65, phaseOffset: 0.34, arcH: 3.4 },
           { elfA: this.sbW3, elfB: this.sbE3, period: 2.65, phaseOffset: 0.67, arcH: 4.5 }
@@ -7186,17 +7396,19 @@
           }
           g.add(archRim, voidCircle, voidLower);
 
-          // Dramatic Hanging Icicle Teeth draping down from the Cave Brow!
-          const icGeo = new THREE.ConeGeometry(0.24, 1.45, 5);
-          icGeo.rotateX(Math.PI);
-          for (let k = -4; k <= 4; k++) {
-            const ang = (k / 4.5) * Math.PI * 0.42;
-            const ix = Math.sin(ang) * (archR * 0.88);
-            const iy = caveHeight * 0.46 + Math.cos(ang) * (archR * 0.95) - 0.35;
-            const ic = new THREE.Mesh(icGeo, caveTheme === 'cyan' ? this.mats.iceCrystal : this.mats.icicle);
-            ic.position.set(ix, iy, 1.15);
-            ic.scale.setScalar(rng.range(0.65, 1.25));
-            g.add(ic);
+          // Dramatic Hanging Icicle Teeth draping down from the Cave Brow (skipped on Cast to avoid transparent overdraw!)
+          if (QUALITY.tier !== 'cast') {
+            const icGeo = new THREE.ConeGeometry(0.24, 1.45, 5);
+            icGeo.rotateX(Math.PI);
+            for (let k = -4; k <= 4; k++) {
+              const ang = (k / 4.5) * Math.PI * 0.42;
+              const ix = Math.sin(ang) * (archR * 0.88);
+              const iy = caveHeight * 0.46 + Math.cos(ang) * (archR * 0.95) - 0.35;
+              const ic = new THREE.Mesh(icGeo, caveTheme === 'cyan' ? this.mats.iceCrystal : this.mats.icicle);
+              ic.position.set(ix, iy, 1.15);
+              ic.scale.setScalar(rng.range(0.65, 1.25));
+              g.add(ic);
+            }
           }
 
           // Mystical Glowing Cave Interior Focal Accent (Cyan Ice Crystals OR Warm Amber Campfire/Crystals!)
@@ -7448,6 +7660,38 @@
         finGeo.translate(0, -5.8, 0);
         const capGeo = this._makeSculptedSnowCapGeo(1.18, 2.3, true, 992);
         capGeo.translate(0, 4.1, 0);
+        if (QUALITY.tier === 'cast') {
+          const mergedCragGeo = mergeColoredParts([
+            { geo: finGeo, useVertexColors: true },
+            { geo: capGeo, color: 0xeef5ff }
+          ]);
+          finGeo.dispose(); capGeo.dispose();
+          const cragInst = new THREE.InstancedMesh(mergedCragGeo, this.mats.cliffDark, crags.length);
+          for (let i = 0; i < crags.length; i++) {
+            const c = crags[i];
+            dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(0, c.ry, 0); dummy.scale.set(c.sx, c.sy, c.sz); dummy.updateMatrix();
+            cragInst.setMatrixAt(i, dummy.matrix);
+          }
+          cragInst.instanceMatrix.needsUpdate = true;
+          this.scene.add(cragInst);
+
+          const pBodyGeo = new THREE.ConeGeometry(1.25, 3.6, 5).translate(0, 1.6, 0);
+          const pCapGeo = new THREE.ConeGeometry(0.85, 1.8, 5).translate(0, 2.9, 0);
+          const mergedPineGeo = mergeColoredParts([
+            { geo: pBodyGeo, color: 0x164430 },
+            { geo: pCapGeo, color: 0xeef5ff }
+          ]);
+          pBodyGeo.dispose(); pCapGeo.dispose();
+          const pineInst = new THREE.InstancedMesh(mergedPineGeo, makeMat({ vertexColors: true }), pines.length);
+          for (let i = 0; i < pines.length; i++) {
+            const p = pines[i];
+            dummy.position.set(p.x, p.y - 0.5, p.z); dummy.rotation.set(0, p.ry, 0); dummy.scale.setScalar(p.s); dummy.updateMatrix();
+            pineInst.setMatrixAt(i, dummy.matrix);
+          }
+          pineInst.instanceMatrix.needsUpdate = true;
+          this.scene.add(pineInst);
+          return;
+        }
         const cragInst = new THREE.InstancedMesh(finGeo, this.mats.cliffDark, crags.length);
         const cragSnow = new THREE.InstancedMesh(capGeo, this.mats.snowLedge, crags.length);
         for (let i = 0; i < crags.length; i++) {
@@ -7512,10 +7756,12 @@
             { geo: G.fang, color: cTooth, x: -0.16, y: 3.4, z: 1.06 },
             { geo: G.fang, color: cTooth, x: 0.16, y: 3.4, z: 1.06 },
             { geo: G.horn, color: cHorn, x: -0.52, y: 4.18, z: 0.39, rx: 0.22, rz: 0.58 },
-            { geo: G.horn, color: cHorn, x: 0.52, y: 4.18, z: 0.39, rx: 0.22, rz: -0.58 }
+            { geo: G.horn, color: cHorn, x: 0.52, y: 4.18, z: 0.39, rx: 0.22, rz: -0.58 },
+            { geo: G.eye, color: 0x9cf8ff, x: -0.22, y: 3.74, z: 0.99 },
+            { geo: G.eye, color: 0x9cf8ff, x: 0.22, y: 3.74, z: 0.99 }
           ]), this.mats.yetiStandard);
-          eyesMesh.position.set(0, 3.62, 0.35);
-          body.add(castYetiMesh, eyesMesh);
+          eyesMesh.geometry.dispose();
+          body.add(castYetiMesh);
           this.scene.add(root);
           const mkStub = () => ({ rotation: { x: 0, y: 0, z: 0, set() {} } });
           return { root, body, headGroup: mkStub(), leftArm, rightArm, leftLeg: mkStub(), rightLeg: mkStub() };
@@ -7566,12 +7812,14 @@
           curve: makePath([[-40, -35], [-28, -42], [-18, -46], [-30, -47]]),
           speed: 0.062, phase: 0.35, chestBeatPeriod: 13.5, isKing: false
         });
-        this.yetis.push({
-          name: 'East Yeti',
-          rig: this._createYetiRig(1.36),
-          curve: makePath([[23, -44], [34, -41.5], [44, -34], [32, -37]]),
-          speed: 0.06, phase: 0.68, chestBeatPeriod: 12.2, isKing: false
-        });
+        if (QUALITY.tier !== 'cast') {
+          this.yetis.push({
+            name: 'East Yeti',
+            rig: this._createYetiRig(1.36),
+            curve: makePath([[23, -44], [34, -41.5], [44, -34], [32, -37]]),
+            speed: 0.06, phase: 0.68, chestBeatPeriod: 12.2, isKing: false
+          });
+        }
       }
 
       /** Builds an articulated batched Alpine Mountain Bear (6 draw calls instead of 22+!) with optional Mounted Festive Elf Rider */
@@ -7693,21 +7941,23 @@
           curve: makeLoop([[27, -33], [43, -22], [48, -32], [35, -39]]),
           speed: 0.05, phase: 0.72, canRear: false
         });
-        this.bears.push({
-          type: 'rider',
-          rig: this._createBearRig(this.mats.grizzlyFur, 1.54, 3), // Sugarplum Violet
-          curve: makeLoop([[-46, -4], [-42, 4], [-46, 6], [-49, -1]]),
-          speed: 0.056, phase: 0.25, canRear: false
-        });
-        // Close Right-Flank Bear-Rider (Warm Cinnamon Kodiak + Festive Lime/Gold Elf overlooking the Eastern Tunnel!)
-        this.bears.push({
-          type: 'rider',
-          rig: this._createBearRig(this.mats.kodiakFur, 1.54, 11), // Festive Holly Lime
-          curve: makeLoop([[43, 2], [46, 12], [42, 16], [40, 6]]),
-          speed: 0.054, phase: 0.62, canRear: false
-        });
+        if (QUALITY.tier !== 'cast') {
+          this.bears.push({
+            type: 'rider',
+            rig: this._createBearRig(this.mats.grizzlyFur, 1.54, 3), // Sugarplum Violet
+            curve: makeLoop([[-46, -4], [-42, 4], [-46, 6], [-49, -1]]),
+            speed: 0.056, phase: 0.25, canRear: false
+          });
+          // Close Right-Flank Bear-Rider (Warm Cinnamon Kodiak + Festive Lime/Gold Elf overlooking the Eastern Tunnel!)
+          this.bears.push({
+            type: 'rider',
+            rig: this._createBearRig(this.mats.kodiakFur, 1.54, 11), // Festive Holly Lime
+            curve: makeLoop([[43, 2], [46, 12], [42, 16], [40, 6]]),
+            speed: 0.054, phase: 0.62, canRear: false
+          });
+        }
 
-        // === 3 WILD MOUNTAIN BEARS living naturally outside the glowing caves & waterfalls! ===
+        // === WILD MOUNTAIN BEARS living naturally outside the glowing caves & waterfalls! ===
         this.bears.push({
           type: 'wild',
           rig: this._createBearRig(this.mats.grizzlyFur, 1.66, null),
@@ -7720,26 +7970,29 @@
           curve: makeLoop([[-24, -46], [-14, -48], [-18, -50.5], [-27, -48.5]]),
           speed: 0.045, phase: 0.55, canRear: true, rearPeriod: 13.0
         });
-        this.bears.push({
-          type: 'wild',
-          rig: this._createBearRig(this.mats.kodiakFur, 1.62, null),
-          curve: makeLoop([[33, -40], [40, -35], [41, -38], [35, -42]]),
-          speed: 0.044, phase: 0.28, canRear: true, rearPeriod: 11.8
-        });
+        if (QUALITY.tier !== 'cast') {
+          this.bears.push({
+            type: 'wild',
+            rig: this._createBearRig(this.mats.kodiakFur, 1.62, null),
+            curve: makeLoop([[33, -40], [40, -35], [41, -38], [35, -42]]),
+            speed: 0.044, phase: 0.28, canRear: true, rearPeriod: 11.8
+          });
+        }
       }
 
       /** Builds 3 Roped Mountain-Climbing Elf Expeditions scaling sheer dark-slate cliff walls with ice-axes & glowing belt lanterns! */
       _buildClimbingTeams() {
+        const isCast = QUALITY.tier === 'cast';
         const cliffs = [
-          { cliff: this.nwClimberCliff, count: 3, tunics: [5, 1, 4], period: 24.0, phase: 0.0 },
-          { cliff: this.centerClimberCliff, count: 3, tunics: [6, 3, 8], period: 26.0, phase: 0.36 },
-          { cliff: this.neClimberCliff, count: 2, tunics: [10, 2], period: 22.0, phase: 0.68 }
+          { cliff: this.nwClimberCliff, count: isCast ? 2 : 3, tunics: [5, 1, 4], period: 24.0, phase: 0.0 },
+          { cliff: this.centerClimberCliff, count: isCast ? 2 : 3, tunics: [6, 3, 8], period: 26.0, phase: 0.36 },
+          { cliff: this.neClimberCliff, count: isCast ? 1 : 2, tunics: [10, 2], period: 22.0, phase: 0.68 }
         ];
 
         const packGeo = new THREE.BoxGeometry(0.38, 0.48, 0.24);
         const axeHGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.56, 5);
         const axePGeo = new THREE.BoxGeometry(0.06, 0.08, 0.38);
-        const lampGeo = new THREE.OctahedronGeometry(0.13, QUALITY.tier === 'cast' ? 0 : 1);
+        const lampGeo = new THREE.OctahedronGeometry(0.13, isCast ? 0 : 1);
         const mergedAxeGeo = mergeColoredParts([
           { geo: axeHGeo, color: 0x7c4e2a, y: -0.42, z: 0.14, rx: Math.PI / 2 },
           { geo: axePGeo, color: 0xcad6e8, y: -0.42, z: 0.4, ry: Math.PI / 2 }
@@ -7754,6 +8007,7 @@
                   oneDraw: true,
                   extraParts: [
                     { geo: packGeo, color: 0xd62434, y: 0.8, z: -0.26 },
+                    { geo: lampGeo, color: 0xffe07a, y: 0.62, z: -0.4 },
                     { geo: axeHGeo, color: 0x7c4e2a, x: 0.3, y: 1.06, z: 0.46, rx: Math.PI / 2 },
                     { geo: axePGeo, color: 0xcad6e8, x: 0.3, y: 1.06, z: 0.72, ry: Math.PI / 2 }
                   ]
@@ -7768,10 +8022,6 @@
               beltLamp.position.set(0, 0.62, -0.4);
               rig.body.add(pack, beltLamp);
               rig.rightArm.add(new THREE.Mesh(mergedAxeGeo, this.mats.yetiStandard));
-            } else {
-              const beltLamp = new THREE.Mesh(lampGeo, this.mats.lanternGlow);
-              beltLamp.position.set(0, 0.62, -0.4);
-              rig.body.add(beltLamp);
             }
 
             climbers.push({ rig, offsetFrac: i * 0.22, sideShift: (i % 2 === 0 ? -0.42 : 0.42) });
@@ -8726,91 +8976,96 @@
         this.points.frustumCulled = false;
         this.scene.add(this.points);
 
-        // 2. Wind-Blown Low Ground Spindrift Wisps skimming across snowdrifts, sled slope & alpine ridges!
-        const sCount = CONFIG.spindriftCount || 900;
-        const sPos = new Float32Array(sCount * 3);
-        const sSize = new Float32Array(sCount);
-        const sPhase = new Float32Array(sCount);
-        const sSpeed = new Float32Array(sCount);
-        for (let i = 0; i < sCount; i++) {
-          const sx = rng.range(-64, 64);
-          const sz = rng.range(-68, 42);
-          const gy = this.terrain ? this.terrain.getTerrainHeight(sx, sz) : 0;
-          sPos[i * 3] = sx;
-          sPos[i * 3 + 1] = gy + rng.range(0.25, 2.6);
-          sPos[i * 3 + 2] = sz;
-          sSize[i] = rng.range(1.8, 4.6);
-          sPhase[i] = rng.range(0, Math.PI * 2);
-          sSpeed[i] = rng.range(3.2, 6.8);
-        }
-        const sGeo = new THREE.BufferGeometry();
-        sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-        sGeo.setAttribute('aSize', new THREE.BufferAttribute(sSize, 1));
-        sGeo.setAttribute('aPhase', new THREE.BufferAttribute(sPhase, 1));
-        sGeo.setAttribute('aSpeed', new THREE.BufferAttribute(sSpeed, 1));
-        this.spindriftGeo = sGeo;
+        // 2. Wind-Blown Low Ground Spindrift Wisps skimming across snowdrifts, sled slope & alpine ridges! (Skipped on Cast to eliminate full-ground alpha overdraw!)
+        const sCount = CONFIG.spindriftCount !== undefined ? CONFIG.spindriftCount : 900;
         this.spindriftCount = sCount;
+        this.spindriftGeo = null;
+        this.spindriftMat = null;
+        this.spindriftPoints = null;
+        if (sCount > 0) {
+          const sPos = new Float32Array(sCount * 3);
+          const sSize = new Float32Array(sCount);
+          const sPhase = new Float32Array(sCount);
+          const sSpeed = new Float32Array(sCount);
+          for (let i = 0; i < sCount; i++) {
+            const sx = rng.range(-64, 64);
+            const sz = rng.range(-68, 42);
+            const gy = this.terrain ? this.terrain.getTerrainHeight(sx, sz) : 0;
+            sPos[i * 3] = sx;
+            sPos[i * 3 + 1] = gy + rng.range(0.25, 2.6);
+            sPos[i * 3 + 2] = sz;
+            sSize[i] = rng.range(1.8, 4.6);
+            sPhase[i] = rng.range(0, Math.PI * 2);
+            sSpeed[i] = rng.range(3.2, 6.8);
+          }
+          const sGeo = new THREE.BufferGeometry();
+          sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+          sGeo.setAttribute('aSize', new THREE.BufferAttribute(sSize, 1));
+          sGeo.setAttribute('aPhase', new THREE.BufferAttribute(sPhase, 1));
+          sGeo.setAttribute('aSpeed', new THREE.BufferAttribute(sSpeed, 1));
+          this.spindriftGeo = sGeo;
 
-        const maxDriftPt = Math.min(QUALITY.maxPointSize, QUALITY.tier === 'cast' ? 38.0 : 58.0);
-        this.spindriftMat = new THREE.ShaderMaterial({
-          transparent: true, depthWrite: false,
-          uniforms: {
-            uTime: { value: 0 },
-            uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio) },
-            uSprite: { value: textures.maps.smokePuff }
-          },
-          vertexShader: `
-            attribute float aSize; attribute float aPhase; attribute float aSpeed;
-            uniform float uTime; uniform float uPixelRatio;
-            varying float vAlpha;
-            void main() {
-              vec3 p = position;
-              // Rhythmic gusts of powdery snow skimming laterally over the snowscape
-              float gustWave = 0.45 + 0.55 * sin(uTime * 0.42 + p.z * 0.04 + aPhase * 0.3);
-              float drift = mod(uTime * aSpeed + aPhase * 12.0, 26.0) - 13.0;
-              p.x += drift;
-              p.y += sin(uTime * 1.4 + aPhase) * 0.35 + abs(drift) * 0.025;
-              p.z += cos(uTime * 0.65 + aPhase) * 1.2;
+          const maxDriftPt = Math.min(QUALITY.maxPointSize, QUALITY.tier === 'cast' ? 36.0 : 58.0);
+          this.spindriftMat = new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false,
+            uniforms: {
+              uTime: { value: 0 },
+              uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio) },
+              uSprite: { value: textures.maps.smokePuff }
+            },
+            vertexShader: `
+              attribute float aSize; attribute float aPhase; attribute float aSpeed;
+              uniform float uTime; uniform float uPixelRatio;
+              varying float vAlpha;
+              void main() {
+                vec3 p = position;
+                // Rhythmic gusts of powdery snow skimming laterally over the snowscape
+                float gustWave = 0.45 + 0.55 * sin(uTime * 0.42 + p.z * 0.04 + aPhase * 0.3);
+                float drift = mod(uTime * aSpeed + aPhase * 12.0, 26.0) - 13.0;
+                p.x += drift;
+                p.y += sin(uTime * 1.4 + aPhase) * 0.35 + abs(drift) * 0.025;
+                p.z += cos(uTime * 0.65 + aPhase) * 1.2;
 
-              vec4 mv = modelViewMatrix * vec4(p, 1.0);
-              float dist = max(-mv.z, 1.0);
-              gl_PointSize = clamp(aSize * uPixelRatio * (105.0 / dist), 3.0, ${maxDriftPt.toFixed(1)});
-              float life = 1.0 - smoothstep(6.0, 13.0, abs(drift));
-              float nearF = smoothstep(5.0, 14.0, dist);
-              float farF = 1.0 - smoothstep(65.0, 135.0, dist);
-              vAlpha = life * nearF * farF * gustWave * 0.22;
-              gl_Position = projectionMatrix * mv;
-            }
-          `,
-          fragmentShader: `
-            uniform sampler2D uSprite; varying float vAlpha;
-            void main() {
-              if (vAlpha < 0.01) discard;
-              vec4 tex = texture2D(uSprite, gl_PointCoord);
-              gl_FragColor = vec4(tex.rgb * vec3(0.90, 0.96, 1.0), tex.a * vAlpha);
-            }
-          `
-        });
-        this.spindriftPoints = new THREE.Points(sGeo, this.spindriftMat);
-        this.spindriftPoints.frustumCulled = false;
-        this.scene.add(this.spindriftPoints);
+                vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                float dist = max(-mv.z, 1.0);
+                gl_PointSize = clamp(aSize * uPixelRatio * (105.0 / dist), 3.0, ${maxDriftPt.toFixed(1)});
+                float life = 1.0 - smoothstep(6.0, 13.0, abs(drift));
+                float nearF = smoothstep(5.0, 14.0, dist);
+                float farF = 1.0 - smoothstep(65.0, 135.0, dist);
+                vAlpha = life * nearF * farF * gustWave * 0.22;
+                gl_Position = projectionMatrix * mv;
+              }
+            `,
+            fragmentShader: `
+              uniform sampler2D uSprite; varying float vAlpha;
+              void main() {
+                if (vAlpha < 0.01) discard;
+                vec4 tex = texture2D(uSprite, gl_PointCoord);
+                gl_FragColor = vec4(tex.rgb * vec3(0.90, 0.96, 1.0), tex.a * vAlpha);
+              }
+            `
+          });
+          this.spindriftPoints = new THREE.Points(sGeo, this.spindriftMat);
+          this.spindriftPoints.frustumCulled = false;
+          this.scene.add(this.spindriftPoints);
+        }
       }
 
       setPixelRatio(pr) {
         this.material.uniforms.uPixelRatio.value = pr;
-        this.spindriftMat.uniforms.uPixelRatio.value = pr;
+        if (this.spindriftMat) this.spindriftMat.uniforms.uPixelRatio.value = pr;
       }
 
       setDensityScale(frac) {
         const f = clamp(frac, 0.35, 1.0);
         this.activeSnowCount = Math.max(400, Math.floor(this.count * f));
         this.geo.setDrawRange(0, this.activeSnowCount);
-        this.spindriftGeo.setDrawRange(0, Math.floor(this.spindriftCount * f));
+        if (this.spindriftGeo) this.spindriftGeo.setDrawRange(0, Math.floor(this.spindriftCount * f));
       }
 
       update(elapsed) {
         this.material.uniforms.uTime.value = elapsed;
-        this.spindriftMat.uniforms.uTime.value = elapsed;
+        if (this.spindriftMat) this.spindriftMat.uniforms.uTime.value = elapsed;
       }
 
       getTelemetry() {
@@ -9232,21 +9487,45 @@
         window.__triggerSantaFlyover = (mode = 'low') => this.reindeer.startFlyover(mode, false);
         window.__getStoryTimeline = () => this.story.timeline;
 
+        // Switch runtime getTerrainHeight() to O(1) bilinear heightmap lookup (500x faster, zero GC during animation!)
+        this.terrain.enableHeightCache();
+
         this.core.render();
-        const badge = document.getElementById('version-badge');
-        if (badge) {
+        this._versionBadge = document.getElementById('version-badge');
+        this._badgeSampleTime = 0;
+        this._badgeSampleFrames = 0;
+        this._badgeFadeScheduled = false;
+        if (this._versionBadge) {
           const cv = this.core.renderer.domElement;
-          badge.textContent = `v${SCENE_VERSION} · ${cv.width}x${cv.height} (${QUALITY.tier.toUpperCase()})`;
+          this._versionBadge.textContent = `v${SCENE_VERSION} · ${cv.width}x${cv.height} (${QUALITY.tier.toUpperCase()})`;
         }
         requestAnimationFrame(() => {
           document.getElementById('loading-screen').classList.add('hidden');
-          if (badge) {
-            badge.classList.add('visible');
-            setTimeout(() => badge.classList.remove('visible'), 8000);
+          if (this._versionBadge) {
+            this._versionBadge.classList.add('visible');
+            if (!QUALITY.showStats) {
+              setTimeout(() => this._versionBadge.classList.remove('visible'), 12000);
+            }
           }
           this._loop = this._animate.bind(this);
           requestAnimationFrame(this._loop);
         });
+      }
+
+      _updateVersionBadge(rawDtMs) {
+        if (!this._versionBadge) return;
+        if (!QUALITY.showStats && !this._versionBadge.classList.contains('visible')) return;
+        this._badgeSampleTime += rawDtMs;
+        this._badgeSampleFrames++;
+        const interval = QUALITY.showStats ? 1000 : 2500;
+        if (this._badgeSampleTime >= interval) {
+          const fps = Math.round((this._badgeSampleFrames * 1000) / Math.max(this._badgeSampleTime, 1));
+          const cv = this.core.renderer.domElement;
+          const draws = this.core.renderer.info.render.calls;
+          this._versionBadge.textContent = `v${SCENE_VERSION} · ${cv.width}x${cv.height} · ${fps} FPS · ${draws}d (${QUALITY.tier.toUpperCase()})`;
+          this._badgeSampleTime = 0;
+          this._badgeSampleFrames = 0;
+        }
       }
 
       _updateAdaptivePerformance(rawDtMs) {
@@ -9262,10 +9541,10 @@
         this._perfWindowTime = 0;
         this._perfWindowFrames = 0;
 
-        // Prioritize crisp resolution on big TVs: only shed heavy effects on real stalls (< ~11 FPS on Cast, < ~18 FPS on desktop)
-        const slowThreshold = QUALITY.tier === 'cast' ? 90 : 55;
+        // Keep crisp TV resolution (floor 0.85x = 1360x765); only step down on real stalls (< ~15 FPS Cast, < ~18 FPS desktop)
+        const slowThreshold = QUALITY.tier === 'cast' ? 68 : 55;
         const scales = QUALITY.tier === 'cast' ? [1.0, 1.0, 0.92, 0.85] : [1.0, 0.88, 0.78, 0.70];
-        const snowFracs = [1.0, 0.72, 0.55, 0.45];
+        const snowFracs = [1.0, 0.70, 0.55, 0.45];
 
         if (avgMs > slowThreshold) {
           if (this.core.bloomEnabled) {
@@ -9312,6 +9591,7 @@
 
         this.core.render();
         this.verifier.sampleFrame(rawDtMs);
+        this._updateVersionBadge(rawDtMs);
         this._updateAdaptivePerformance(rawDtMs);
       }
     }
