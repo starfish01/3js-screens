@@ -1,9 +1,11 @@
 <!DOCTYPE html>
+<!-- Alpine Christmas Wonderland — v1.2.0 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alpine Christmas Wonderland — Living Diorama</title>
+  <meta name="version" content="1.2.0" />
+  <title>Alpine Christmas Wonderland v1.2.0 — Living Diorama</title>
   <style>
     * {
       box-sizing: border-box;
@@ -72,6 +74,36 @@
       letter-spacing: 0.14em;
       text-transform: uppercase;
       color: #ffd88a;
+    }
+
+    .loader-version {
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      color: rgba(210, 228, 255, 0.65);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Brief startup version indicator (fades out cleanly after reveal so TV stays uncluttered) */
+    #version-badge {
+      position: fixed;
+      right: 18px;
+      bottom: 16px;
+      z-index: 40;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(6, 13, 28, 0.55);
+      border: 1px solid rgba(185, 215, 255, 0.18);
+      color: rgba(220, 235, 255, 0.78);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 1.2s ease;
+    }
+
+    #version-badge.visible {
+      opacity: 1;
     }
 
     /* Hidden by default for Chromecast; toggled ONLY via keyboard 'V' or window.__runVerification() */
@@ -169,12 +201,15 @@
   <div id="loading-screen">
     <div class="loader-ring"></div>
     <div class="loader-label">Alpine Christmas Wonderland</div>
+    <div class="loader-version" id="loader-version">v1.2.0</div>
   </div>
+
+  <div id="version-badge" aria-hidden="true">v1.2.0</div>
 
   <!-- Hidden during Chromecast playback; opens only via V key or window.__runVerification() -->
   <div id="verify-overlay" aria-live="polite">
     <div class="v-title">
-      <span>60fps &amp; Living-Story Verification</span>
+      <span>Verification · v1.2.0</span>
       <span id="v-fps-label">-- FPS</span>
     </div>
     <div class="v-bar"><div class="v-bar-fill" id="v-bar-fill"></div></div>
@@ -189,6 +224,9 @@
     import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
     import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
     import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    const SCENE_VERSION = '1.2.0';
+    window.__SCENE_VERSION = SCENE_VERSION;
 
     /* =========================================================================
        MODULE 0: HARDWARE & CHROMECAST QUALITY PROFILE DETECTION
@@ -9195,8 +9233,17 @@
         window.__getStoryTimeline = () => this.story.timeline;
 
         this.core.render();
+        const badge = document.getElementById('version-badge');
+        if (badge) {
+          const cv = this.core.renderer.domElement;
+          badge.textContent = `v${SCENE_VERSION} · ${cv.width}x${cv.height} (${QUALITY.tier.toUpperCase()})`;
+        }
         requestAnimationFrame(() => {
           document.getElementById('loading-screen').classList.add('hidden');
+          if (badge) {
+            badge.classList.add('visible');
+            setTimeout(() => badge.classList.remove('visible'), 8000);
+          }
           this._loop = this._animate.bind(this);
           requestAnimationFrame(this._loop);
         });
