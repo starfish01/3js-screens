@@ -244,11 +244,11 @@
           gpuRenderer,
           isCastUA,
           supportsHalfFloatRT,
-          maxPointSize: Math.min(maxPointSize, 44),
-          maxWidth: 1280,
-          maxHeight: 720,
-          maxPixelRatio: 1.0,
-          antialias: false,
+          maxPointSize: Math.min(maxPointSize, 42),
+          maxWidth: 1920,
+          maxHeight: 1080,
+          maxPixelRatio: 2.0,
+          antialias: true,
           useBloom: false,
           useGlowHalos: true,
           usePMREM: false,
@@ -258,36 +258,36 @@
           shadowStaticOnly: false,
           lightweightSnowShader: true,
           fullLighting: false,
-          textureSize: 256,
+          textureSize: 512,
           skipBumpMaps: true,
-          maxAnisotropy: 2,
-          terrainSegments: 88,
-          snowCount: 1800,
-          snowSizeBoost: 1.24,
-          spindriftCount: 220,
-          starCount: 750,
-          smokeMaxPuffs: 120,
-          sparkleMax: 140,
-          forestTrees: 150,
-          rockCount: 18,
+          maxAnisotropy: 4,
+          terrainSegments: 76,
+          snowCount: 1350,
+          snowSizeBoost: 1.12,
+          spindriftCount: 80,
+          starCount: 700,
+          smokeMaxPuffs: 90,
+          sparkleMax: 110,
+          forestTrees: 135,
+          rockCount: 16,
           rockDetail: 1,
-          cragCount: 16,
-          cragPines: 20,
+          cragCount: 15,
+          cragPines: 18,
           cliffSpireSegs: [12, 7],
           cliffRibSegs: [10, 6],
           cliffSnowSegs: [10, 5],
           cliffSpireSnowSegs: [12, 4],
           browDetail: 2,
-          railSegs: 160,
-          tieSpacing: 1.05,
+          railSegs: 150,
+          tieSpacing: 1.08,
           viaductSegs: 16,
           tunnelSegs: 16,
           tunnelRidge: [24, 16],
-          caneSegs: [14, 6],
+          caneSegs: [12, 6],
           snowmanSegs: 9,
           cottageRoofSubdiv: [4, 1, 5],
           simpleElves: true,
-          auroraSegs: [40, 6],
+          auroraSegs: [36, 5],
           exposure: 1.18
         };
       }
@@ -743,15 +743,14 @@
       },
       enhance(material, { isTerrain = false, sparkleStrength = 1.35, rippleStrength = 1.0 } = {}) {
         if (QUALITY.lightweightSnowShader) {
-          // Chromecast / Mali-G31 fast snow shader: glacial blue subsurface bounce + velvet frost rim (zero per-pixel noise/Voronoi loops!)
+          // Chromecast / Mali-G31 1080p-fast snow shader: computes frost rim per-VERTEX so 1.4M snow pixels stay ultra-cheap!
           material.customProgramCacheKey = () => `living-snow-cast-${isTerrain ? 'terrain' : 'prop'}`;
           material.onBeforeCompile = (shader) => {
             shader.vertexShader = shader.vertexShader
               .replace(
                 '#include <common>',
                 `#include <common>
-                varying vec3 vSnowWPos;
-                varying vec3 vSnowWNorm;`
+                varying float vSnowRim;`
               )
               .replace(
                 '#include <project_vertex>',
@@ -760,32 +759,29 @@
                 #ifdef USE_INSTANCING
                   snowWP = instanceMatrix * snowWP;
                 #endif
-                vSnowWPos = ( modelMatrix * snowWP ).xyz;
+                vec3 sWPos = ( modelMatrix * snowWP ).xyz;
                 vec3 snowWN = objectNormal;
                 #ifdef USE_INSTANCING
                   snowWN = mat3( instanceMatrix ) * snowWN;
                 #endif
-                vSnowWNorm = normalize( mat3( modelMatrix ) * snowWN );`
+                vec3 sN = normalize( mat3( modelMatrix ) * snowWN );
+                vec3 sV = normalize( cameraPosition - sWPos );
+                float sUp = smoothstep( 0.28, 0.78, sN.y );
+                vSnowRim = pow( 1.0 - clamp( dot( sN, sV ), 0.0, 1.0 ), 2.8 ) * sUp;`
               );
             shader.fragmentShader = shader.fragmentShader
               .replace(
                 '#include <common>',
                 `#include <common>
-                varying vec3 vSnowWPos;
-                varying vec3 vSnowWNorm;`
+                varying float vSnowRim;`
               )
               .replace(
                 '#include <opaque_fragment>',
                 `{
-                  vec3 sN = normalize(vSnowWNorm);
-                  vec3 sV = normalize(cameraPosition - vSnowWPos);
-                  float upMask = smoothstep(0.28, 0.78, sN.y);
                   float sMaskFinal = ${isTerrain ? 'smoothstep(0.54, 0.80, diffuseColor.b)' : '1.0'};
                   float lum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
                   float shadowDepth = 1.0 - smoothstep(0.12, 0.62, lum);
-                  outgoingLight += vec3(0.06, 0.135, 0.25) * shadowDepth * sMaskFinal;
-                  float frostRim = pow(1.0 - clamp(dot(sN, sV), 0.0, 1.0), 2.8);
-                  outgoingLight += vec3(0.15, 0.23, 0.36) * frostRim * upMask * sMaskFinal;
+                  outgoingLight += (vec3(0.06, 0.135, 0.25) * shadowDepth + vec3(0.15, 0.23, 0.36) * vSnowRim) * sMaskFinal;
                 }
                 #include <opaque_fragment>`
               );
@@ -1005,11 +1001,11 @@
         this.maps.windowGlow = this._buildWarmWindow(512);
         this.maps.candyCane = this._buildCandyCane(256);
         this.maps.hayStraw = this._buildHayTexture(256);
-        this.maps.snowflake = this._buildSnowflakeSprite(QUALITY.tier === 'cast' ? 64 : 128);
-        this.maps.smokePuff = this._buildSmokePuffSprite(QUALITY.tier === 'cast' ? 64 : 128);
-        this.maps.sparkle = this._buildSparkleSprite(QUALITY.tier === 'cast' ? 64 : 128);
+        this.maps.snowflake = this._buildSnowflakeSprite(128);
+        this.maps.smokePuff = this._buildSmokePuffSprite(128);
+        this.maps.sparkle = this._buildSparkleSprite(128);
         this.maps.clockFace = this._buildClockFace(512);
-        this.maps.moonDisc = this._buildMoonTexture(QUALITY.tier === 'cast' ? 128 : 256);
+        this.maps.moonDisc = this._buildMoonTexture(256);
       }
 
       _buildSnowBump(size) {
@@ -1489,8 +1485,11 @@
         const dpr = Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio);
         const capW = QUALITY.maxWidth / Math.max(w, 1);
         const capH = QUALITY.maxHeight / Math.max(h, 1);
-        const capped = Math.min(dpr, capW, capH);
-        return Math.max(0.45, capped * this.dynamicScale);
+        const cap = Math.min(capW, capH);
+        const basePR = QUALITY.tier === 'cast'
+          ? Math.min(cap, QUALITY.maxPixelRatio)
+          : Math.min(dpr, cap);
+        return Math.max(0.5, basePR * this.dynamicScale);
       }
 
       onPixelRatioChange(fn) {
@@ -1498,7 +1497,8 @@
       }
 
       setRenderScale(scale) {
-        const clamped = clamp(scale, 0.55, 1.0);
+        const minScale = QUALITY.tier === 'cast' ? 0.85 : 0.65;
+        const clamped = clamp(scale, minScale, 1.0);
         if (Math.abs(clamped - this.dynamicScale) < 0.02) return;
         this.dynamicScale = clamped;
         this._handleResize();
@@ -1768,7 +1768,8 @@
       }
 
       _buildSkyDome() {
-        const geo = new THREE.SphereGeometry(245, 36, 24);
+        const isCast = QUALITY.tier === 'cast';
+        const geo = new THREE.SphereGeometry(245, isCast ? 24 : 36, isCast ? 16 : 24);
         const mat = new THREE.ShaderMaterial({
           side: THREE.BackSide,
           depthWrite: false,
@@ -1777,7 +1778,22 @@
             uMid: { value: new THREE.Color(0x112548) },
             uHorizon: { value: new THREE.Color(0x274674) }
           },
-          vertexShader: `
+          vertexShader: isCast ? `
+            uniform vec3 uZenith;
+            uniform vec3 uMid;
+            uniform vec3 uHorizon;
+            varying vec3 vSkyCol;
+            void main() {
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vec3 dir = normalize(wp.xyz);
+              float h = clamp(dir.y, 0.0, 1.0);
+              vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
+              col = mix(col, uZenith, smoothstep(0.24, 0.78, h));
+              float northGlow = smoothstep(-0.2, 0.8, -dir.z) * exp(-h * 7.5) * 0.25;
+              vSkyCol = col + vec3(0.14, 0.36, 0.42) * northGlow;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          ` : `
             varying vec3 vWorldPos;
             void main() {
               vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -1785,7 +1801,12 @@
               gl_Position = projectionMatrix * viewMatrix * wp;
             }
           `,
-          fragmentShader: `
+          fragmentShader: isCast ? `
+            varying vec3 vSkyCol;
+            void main() {
+              gl_FragColor = vec4(vSkyCol, 1.0);
+            }
+          ` : `
             uniform vec3 uZenith;
             uniform vec3 uMid;
             uniform vec3 uHorizon;
@@ -1923,7 +1944,25 @@
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
               }
             `,
-            fragmentShader: `
+            fragmentShader: QUALITY.tier === 'cast' ? `
+              uniform float uTime;
+              uniform float uIntensity;
+              uniform float uSeed;
+              uniform vec3 uColorA;
+              uniform vec3 uColorB;
+              varying vec2 vUv;
+              void main() {
+                float r1 = sin(vUv.x * 26.0 + uTime * 0.42 + uSeed + sin(vUv.y * 3.0) * 0.6) * 0.5 + 0.5;
+                float r2 = sin(vUv.x * 54.0 - uTime * 0.55 + uSeed * 1.7) * 0.5 + 0.5;
+                float curtain = smoothstep(0.24, 0.90, r1 * 0.65 + r2 * 0.35);
+                float edgeFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+                float vertFade = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.28, 1.0, vUv.y));
+                float alpha = curtain * edgeFade * vertFade * 0.90 * uIntensity;
+                vec3 col = mix(uColorA, uColorB, smoothstep(0.16, 0.80, vUv.y));
+                col += uColorA * (1.0 - smoothstep(0.04, 0.34, vUv.y)) * 0.55;
+                gl_FragColor = vec4(col, alpha);
+              }
+            ` : `
               uniform float uTime;
               uniform float uIntensity;
               uniform float uSeed;
@@ -1960,7 +1999,9 @@
         };
 
         buildRibbon(-132, 51, 26, 238, 0.0, 0x2effaa, 0x9b6bff);
-        buildRibbon(-118, 45, 22, 202, 2.4, 0x38e8ff, 0x6c8cff);
+        if (QUALITY.tier !== 'cast') {
+          buildRibbon(-118, 45, 22, 202, 2.4, 0x38e8ff, 0x6c8cff);
+        }
       }
 
       update(elapsed) {
@@ -9168,14 +9209,18 @@
         }
         this._perfWindowTime += rawDtMs;
         this._perfWindowFrames++;
-        if (this._perfWindowTime < 3000) return;
+        if (this._perfWindowTime < 5000) return;
 
         const avgMs = this._perfWindowTime / Math.max(this._perfWindowFrames, 1);
         this._perfWindowTime = 0;
         this._perfWindowFrames = 0;
 
-        if (avgMs > 46) {
-          // Below ~22 FPS: gracefully shed GPU load so TV/Chromecast never freezes or glitches
+        // Prioritize crisp resolution on big TVs: only shed heavy effects on real stalls (< ~11 FPS on Cast, < ~18 FPS on desktop)
+        const slowThreshold = QUALITY.tier === 'cast' ? 90 : 55;
+        const scales = QUALITY.tier === 'cast' ? [1.0, 1.0, 0.92, 0.85] : [1.0, 0.88, 0.78, 0.70];
+        const snowFracs = [1.0, 0.72, 0.55, 0.45];
+
+        if (avgMs > slowThreshold) {
           if (this.core.bloomEnabled) {
             this.core.disableBloom();
             this.glowHalos.points.visible = true;
@@ -9186,14 +9231,10 @@
             return;
           }
           this._perfStep = Math.min(3, this._perfStep + 1);
-          const scales = [1.0, 0.82, 0.68, 0.58];
-          const snowFracs = [1.0, 0.8, 0.6, 0.45];
           this.core.setRenderScale(scales[this._perfStep]);
           this.snow.setDensityScale(snowFracs[this._perfStep]);
-        } else if (avgMs < 21 && this._perfStep > 0) {
+        } else if (avgMs < 32 && this._perfStep > 0) {
           this._perfStep--;
-          const scales = [1.0, 0.82, 0.68, 0.58];
-          const snowFracs = [1.0, 0.8, 0.6, 0.45];
           this.core.setRenderScale(scales[this._perfStep]);
           this.snow.setDensityScale(snowFracs[this._perfStep]);
         }
